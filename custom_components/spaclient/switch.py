@@ -380,11 +380,11 @@ class StandbyMode(SpaClientDevice, SwitchEntity):
 
     async def async_turn_on(self, **kwargs):
         """Send the on command."""
-        self._spaclient.set_standby_mode()
+        self._spaclient.set_standby_mode(1)
 
     async def async_turn_off(self, **kwargs):
         """Send the off command."""
-        self._spaclient.set_standby_mode()
+        self._spaclient.set_standby_mode(0)
 
     @property
     def available(self) -> bool:

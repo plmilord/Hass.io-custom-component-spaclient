@@ -345,6 +345,84 @@ class PushUpdateTests(FakeSpaTests):
         await self.wait_until(lambda: (True, "High", True) in self.updates)
 
 
+class FilterCycleEndTests(unittest.TestCase):
+    def ends(self, begins, runs):
+        spa = spa_module.spaclient("127.0.0.1")
+        spa.filter_1_begins_hour, spa.filter_1_begins_minute = begins
+        spa.filter_1_runs_hour, spa.filter_1_runs_minute = runs
+        return spa.get_filter_ends(1)
+
+    def test_minutes_carry_into_the_hour(self):
+        self.assertEqual(self.ends((20, 45), (1, 30)), "22:15")
+
+    def test_wraps_past_midnight(self):
+        self.assertEqual(self.ends((22, 0), (3, 0)), "01:00")
+        self.assertEqual(self.ends((23, 30), (0, 45)), "00:15")
+
+    def test_second_cycle(self):
+        spa = spa_module.spaclient("127.0.0.1")
+        spa.filter_2_begins_hour, spa.filter_2_begins_minute = 8, 50
+        spa.filter_2_runs_hour, spa.filter_2_runs_minute = 0, 15
+        self.assertEqual(spa.get_filter_ends(2), "09:05")
+
+
+class StandbySwitchTests(FakeSpaTests):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+        self.switch = switch_platform.StandbyMode(self.spa, None)
+
+    async def test_turn_on_twice_stays_on(self):
+        await self.switch.async_turn_on()
+        await self.wait_until(lambda: self.fake.standby_mode)
+        await self.wait_until(lambda: self.spa.status_chunk_array[3 + 22] & 0x01)
+        # Already on: a second "on" must not send a toggle that turns it off
+        await self.switch.async_turn_on()
+        await asyncio.sleep(0.3)
+        self.assertTrue(self.fake.standby_mode)
+        await self.switch.async_turn_off()
+        await self.wait_until(lambda: not self.fake.standby_mode)
+
+    async def test_turn_off_when_off_does_nothing(self):
+        await self.switch.async_turn_off()
+        await asyncio.sleep(0.3)
+        self.assertFalse(self.fake.standby_mode)
+
+
+class BackgroundTaskTests(FakeSpaTests):
+    """An unexpected error must not stop the reader or the keep-alive for good."""
+
+    async def test_reader_survives_an_unexpected_error(self):
+        await self.set_up_like_home_assistant()
+        process = self.spa._process_message
+        failures = []
+
+        def fail_once(chunk):
+            if not failures:
+                failures.append(chunk)
+                raise RuntimeError("parser bug")
+            return process(chunk)
+
+        self.spa._process_message = fail_once
+        with self.assertLogs("spaclient_transport_test", level="ERROR"):
+            self.fake.lights[0] = True
+            await self.wait_until(lambda: failures)
+        await self.wait_until(lambda: self.spa.get_light(1))
+
+    async def test_keep_alive_survives_an_unexpected_error(self):
+        self.assertTrue(await self.spa.validate_connection())
+
+        async def broken_request():
+            raise RuntimeError("request bug")
+
+        self.spa.send_fault_log_request = broken_request
+        keep_alive = asyncio.create_task(self.spa.keep_alive_call())
+        self.tasks.append(keep_alive)
+        with self.assertLogs("spaclient_transport_test", level="ERROR"):
+            await asyncio.sleep(0.1)
+        self.assertFalse(keep_alive.done())
+
+
 def home_assistant(unit):
     return types.SimpleNamespace(config=types.SimpleNamespace(units=types.SimpleNamespace(temperature_unit=unit)))
 
