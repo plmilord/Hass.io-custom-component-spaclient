@@ -3,7 +3,6 @@ import logging
 
 _LOGGER = logging.getLogger(__name__)
 CONF_SYNC_TIME = "sync_time"
-DATA_LISTENER = "listener"
 DEFAULT_SCAN_INTERVAL = 1
 DOMAIN = "spaclient"
 FILTER_CYCLE_TIMES = ["Begins", "Runs"]

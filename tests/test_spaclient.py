@@ -350,7 +350,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             return Mock()
 
         self.entry = types.SimpleNamespace(
-            entry_id="test_entry", data={"host": "127.0.0.1"},
+            entry_id="test_entry", title="Spa Client", data={"host": "127.0.0.1"},
             options={"sync_time": True}, add_update_listener=Mock(return_value=Mock()),
             async_on_unload=self.unload_callbacks.append,
         )

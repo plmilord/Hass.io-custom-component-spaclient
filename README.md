@@ -91,7 +91,6 @@ Time sync with Home Assistant | ✓
 
 ### To do
 
-- [ ] Bring back the ability to configure this custom component via the entries in configuration.yaml
 - [ ] Change the way I update entities (from polling mode to subscribing to updates)
 
 ### Completed
