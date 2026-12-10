@@ -24,5 +24,67 @@
                 }
             }
         }
+    },
+    "entity": {
+        "binary_sensor": {
+            "circulation_pump": {
+                "name": "Sirkulasjonspumpe"
+            },
+            "filter_cycle_status": {
+                "name": "Filtersyklus {number} status"
+            }
+        },
+        "climate": {
+            "thermostat": {
+                "name": "Termostat"
+            }
+        },
+        "light": {
+            "light": {
+                "name": "Lys {number}"
+            }
+        },
+        "sensor": {
+            "last_known_fault": {
+                "name": "Siste kjente feil"
+            }
+        },
+        "switch": {
+            "auxiliary": {
+                "name": "Tilleggsutstyr {number}"
+            },
+            "blower": {
+                "name": "Luftblåser"
+            },
+            "mister": {
+                "name": "Tåkemaskin"
+            },
+            "pump": {
+                "name": "Pumpe {number}"
+            },
+            "filter_cycle_2": {
+                "name": "Filtersyklus 2"
+            },
+            "heat_mode": {
+                "name": "Varmemodus"
+            },
+            "hold_mode": {
+                "name": "Pausemodus"
+            },
+            "standby_mode": {
+                "name": "Standby-modus"
+            },
+            "temperature_range": {
+                "name": "Temperaturområde"
+            }
+        },
+        "time": {
+            "filter_cycle_begins": {
+                "name": "Filtersyklus {number} starter"
+            },
+            "filter_cycle_runs": {
+                "name": "Filtersyklus {number} varighet"
+            }
+        }
     }
 }
