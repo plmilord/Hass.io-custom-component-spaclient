@@ -87,6 +87,10 @@ Time sync with Home Assistant | ✓
 ✓ = Tested and working properly  
 ? = Need your help to validate if this working properly (I don't have these options on my spa)
 
+## Reporting a problem
+
+When reporting a problem, please attach the diagnostics file: **Settings > Devices & services > Spa Client > ⋮ > Download diagnostics**. The spa's IP address and MAC address are removed from it automatically.
+
 ## Task List
 
 ### To do
