@@ -2,10 +2,8 @@
 # Import the device class from the component that you want to support
 from . import SpaClientDevice
 from .const import _LOGGER, DOMAIN, ICONS, SPA
-from datetime import timedelta
 from homeassistant.components.binary_sensor import BinarySensorEntity
 
-SCAN_INTERVAL = timedelta(seconds=1)
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):

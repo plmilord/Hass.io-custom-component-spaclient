@@ -291,6 +291,60 @@ class SingleSpeedPumpTests(PumpSwitchTests, FakeSpaTests):
         self.assertEqual(self.spa.get_pump(1), "High")
         self.assertTrue(self.pump.is_on)
 
+class PushUpdateTests(FakeSpaTests):
+    """Entities are updated by the spa's messages instead of being polled."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.fake.clock = lambda: 600  # a frozen clock: status frames only change on purpose
+        self.fake.set_temp = self.fake.current_temp  # no heating either
+        await self.set_up_like_home_assistant()
+        self.updates = []
+        self.remove_listener = self.spa.add_listener(
+            lambda: self.updates.append((self.spa.get_gateway_status(), self.spa.get_pump(1), self.spa.get_light(1)))
+        )
+
+    async def test_change_at_the_spa_updates_entities(self):
+        self.fake.lights[0] = True
+        await self.wait_until(lambda: (True, "Off", True) in self.updates)
+
+    async def test_identical_status_does_not_update_entities(self):
+        await asyncio.sleep(1.2)  # let a status frame with the settled state go by
+        self.updates.clear()
+        await asyncio.sleep(2.2)  # two more identical status frames
+        self.assertEqual(self.updates, [])
+
+    async def test_command_shows_new_state_right_away(self):
+        self.spa.set_pump(1, "Low")
+        await asyncio.sleep(0)
+        # Before the spa even answered, entities saw the optimistic state
+        self.assertEqual(self.updates[0], (True, "Low", False))
+
+    async def test_disconnect_updates_entities_once(self):
+        for writer in list(self.fake.writers):
+            writer.close()
+        await self.wait_until(lambda: not self.spa.get_gateway_status())
+        await self.spa.close()
+        self.assertEqual([update for update in self.updates if not update[0]], [(False, "Off", False)])
+
+    async def test_removed_listener_is_not_called(self):
+        self.remove_listener()
+        self.fake.lights[0] = True
+        await self.wait_until(lambda: self.spa.get_light(1))
+        self.assertEqual(self.updates, [])
+
+    async def test_failing_listener_does_not_stop_the_reader(self):
+        def broken():
+            raise RuntimeError("entity bug")
+
+        self.spa.add_listener(broken)
+        with self.assertLogs("spaclient_transport_test", level="ERROR"):
+            self.fake.lights[0] = True
+            await self.wait_until(lambda: (True, "Off", True) in self.updates)
+        self.fake.pumps[0] = 2
+        await self.wait_until(lambda: (True, "High", True) in self.updates)
+
+
 def home_assistant(unit):
     return types.SimpleNamespace(config=types.SimpleNamespace(units=types.SimpleNamespace(temperature_unit=unit)))
 

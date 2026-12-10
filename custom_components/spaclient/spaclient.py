@@ -21,6 +21,9 @@ class spaclient:
         self._reader = None
         self.socket_host_ip = host_ip
 
+        """ Callbacks run when the spa reports a change or the connection drops """
+        self._listeners = set()
+
         """ Status update variable """
         self.status_chunk_array = []
 
@@ -139,14 +142,30 @@ class spaclient:
             return False
         return True
 
+    def add_listener(self, listener):
+        """Call listener() on every change; return a function that removes it."""
+        self._listeners.add(listener)
+        return lambda: self._listeners.discard(listener)
+
+    def _notify(self):
+        """Tell the entities that the spa's state or availability changed."""
+        for listener in list(self._listeners):
+            try:
+                listener()
+            except Exception:  # A failing entity must not stop the reader
+                _LOGGER.exception("Error while updating a Spa Client entity")
+
     def _disconnect(self):
         """Close the transport without blocking the event loop."""
+        was_connected = self.socket_is_connected
         self.socket_is_connected = False
         self.status_chunk_array = []
         if self.socket_s is not None:
             self.socket_s.close()
         self.socket_s = None
         self._reader = None
+        if was_connected:
+            self._notify()
 
     async def close(self):
         """Release the connection after its background tasks have stopped."""
@@ -244,46 +263,55 @@ class spaclient:
                 self.parse_status_update(chunk[3:])
                 self.status_chunk_array = chunk
                 self.socket_is_connected = True
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x23':
                 #_LOGGER.info("Filter cycles response = %s", chunk[3:]) #Validation point
                 self.parse_filter_cycles_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x24' and self.information_loaded != True:
                 #_LOGGER.info("Information response = %s", chunk[3:]) #Validation point
                 self.parse_information_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x25' and self.additional_information_loaded != True:
                 #_LOGGER.info("Additional information response = %s", chunk[3:]) #Validation point
                 self.parse_additional_information_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x26' and self.preferences_loaded != True:
                 #_LOGGER.info("Preferences response = %s", chunk[3:]) #Validation point
                 self.parse_preferences_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x28':
                 #_LOGGER.info("Fault log response = %s", chunk[3:]) #Validation point
                 self.parse_fault_log_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x2b':
                 #_LOGGER.info("GFCI test response = %s", chunk[3:]) #Validation point
                 self.parse_gfci_test_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x2e' and self.configuration_loaded != True:
                 #_LOGGER.info("Configuration response = %s", chunk[3:]) #Validation point
                 self.parse_configuration_response(chunk[3:])
+                self._notify()
                 return True
 
             if chunk[0:3] == b'\x0a\xbf\x94' and self.module_identification_loaded != True:
                 #_LOGGER.info("Module identification response = %s", chunk[3:]) #Validation point
                 self.parse_module_identification_response(chunk[3:])
+                self._notify()
                 return True
 
         return True
@@ -887,10 +915,12 @@ class spaclient:
         try:
             # StreamWriter buffers the complete frame; it never waits for network I/O.
             self.socket_s.write(message)
-            return True
         except OSError:
             self._disconnect()
             raise
+        # The setters update their state right after sending: show it once they return
+        asyncio.get_running_loop().call_soon(self._notify)
+        return True
 
     async def send_module_identification_request(self):
         await self._request(b'\x0a\xbf\x04', b'', "module_identification_loaded")

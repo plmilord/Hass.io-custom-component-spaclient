@@ -81,7 +81,6 @@ Temperature Range | Switch | ✓ | Low, High
 
 Option | Tested
 ------ | ------
-Entities polling rate (seconds) | Not yet implemented!
 Time sync with Home Assistant | ✓
 
 ✓ = Tested and working properly  
@@ -111,7 +110,7 @@ python -m unittest discover -s tests -v
 
 ### To do
 
-- [ ] Change the way I update entities (from polling mode to subscribing to updates)
+- None at the moment
 
 ### Completed
 
