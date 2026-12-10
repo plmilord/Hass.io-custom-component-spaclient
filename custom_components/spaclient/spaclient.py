@@ -600,7 +600,7 @@ class spaclient:
         CT: Current Temperature (divide by two if in Celsius; 0xFF if unknown)
         HH: Hour (always 0-23, even in 12 hour mode; flag is used to control display)
         MM: Minute (0-59)
-        F2: 0x03 = Heating Mode (0 = Ready, 1 = Rest, 3 = Ready in rest)
+        F2: 0x03 = Heating Mode (0 = Ready, 1 = Rest, 2 = Ready in rest; 3 is also reported as Ready in rest)
         06: Reminder Type (0x00 = None, 0x04 = Clean filter, 0x0A = Check the pH, 0x09 = Check the sanitizer, 0x1E = Fault?)
         TA: Sensor A Temperature / Hold Timer (Minutes if Hold Mode else Temperature (scaled by Temperature Scale) if A/B Temps else 0x00)
         TB: Sensor B Temperature (0x00 if A/B Temps if OFF else Temperature (scaled by Temperature Scale))
@@ -614,11 +614,11 @@ class spaclient:
                          0x30 for pump 3 (or, shift 4 bits right, and then mask to 0x03)
                          0xC0 for pump 4 (or, shift 6 bits right, and then mask to 0x03)
         P2: Pump status: 0x03 for pump 5
-                         0xC0 for pump 6 (or, shift 6 bits right, and then mask to 0x03)
+                         0x0C for pump 6 (or, shift 2 bits right, and then mask to 0x03)
         F5: 0x02 = Circulation pump (0 = OFF, 1 = ON)
             0x0C = Blower (0 = OFF, 3 = ON)
         LF: Light 1: 0x03 == 0x03 for ON
-            Light 2: 0xC0 == 0x03 for ON (or, shift 6 bits right, and then mask to 0x03)
+            Light 2: 0x0C == 0x03 for ON (or, shift 2 bits right, and then mask to 0x03)
         F6: 0x01 = Mister
             0x08 = Aux1
             0x10 = Aux2
@@ -643,7 +643,7 @@ class spaclient:
         self.current_temp = byte_array[2] if (byte_array[2] != 255) else None
         self.hour = byte_array[3]
         self.minute = byte_array[4]
-        self.heat_mode = ("Ready", "Rest", "Ready in Rest")[byte_array[5]]
+        self.heat_mode = ("Ready", "Rest", "Ready in Rest", "Ready in Rest")[byte_array[5] & 0x03]
         self.hold_mode_remain_time = byte_array[7] if self.hold_mode else 0
         self.temp_scale = "Fahrenheit" if (byte_array[9] & 0x01 == 0) else "Celsius"
         self.time_scale = "12 Hr" if (byte_array[9] & 0x02 == 0) else "24 Hr"
@@ -655,11 +655,11 @@ class spaclient:
         self.pump3 = ("Off", "Low", "High")[byte_array[11] >> 4 & 0x03]
         self.pump4 = ("Off", "Low", "High")[byte_array[11] >> 6 & 0x03]
         self.pump5 = ("Off", "Low", "High")[byte_array[12] & 0x03]
-        self.pump6 = ("Off", "Low", "High")[byte_array[12] >> 6 & 0x03]
+        self.pump6 = ("Off", "Low", "High")[byte_array[12] >> 2 & 0x03]
         self.circ_pump = byte_array[13] & 0x02
         self.blower =  "Off" if (byte_array[13] & 0x0c) >> 2 == 0 else "On"
         self.light1 = byte_array[14] & 0x03 == 0x03
-        self.light2 = byte_array[14] >> 6 & 0x03 == 0x03
+        self.light2 = byte_array[14] >> 2 & 0x03 == 0x03
         self.mister = "Off" if (byte_array[15] & 0x01) == 0 else "On"
         self.aux1 = "Off" if (byte_array[15] & 0x08) == 0 else "On"
         self.aux2 = "Off" if (byte_array[15] & 0x10) == 0 else "On"
@@ -986,7 +986,10 @@ class spaclient:
     def set_heat_mode(self, value):
         if self.heat_mode == value:
             return
-        self.send_toggle_message(0x51)
+        # Ready in Rest -> Rest takes one toggle, Ready in Rest -> Ready takes two
+        toggles = 2 if self.heat_mode == "Ready in Rest" and value == "Ready" else 1
+        for _ in range(toggles):
+            self.send_toggle_message(0x51)
         self.heat_mode = value
 
     def set_hold_mode(self, value):

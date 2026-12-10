@@ -80,7 +80,8 @@ class FakeSpa:
         self.set_temp = 76 if celsius else 100
         self.clock_offset = 0  # minutes added to the computer's clock
         self.clock_24h = True
-        self.heat_mode = 0  # 0 = Ready, 1 = Rest
+        self.heat_mode = 0  # 0 = Ready, 1 = Rest, 2 = Ready in Rest
+        self.heat_waiting = False  # Heating requested but not started yet
         self.temp_range = 1  # 0 = Low, 1 = High
         self.hold_mode = False
         self.hold_remaining = 0
@@ -123,11 +124,12 @@ class FakeSpa:
         payload[5] = self.heat_mode
         payload[7] = self.hold_remaining if self.hold_mode else 0
         payload[9] = int(self.celsius) | int(self.clock_24h) << 1 | filter_mode << 2
-        payload[10] = int(self.is_heating()) << 4 | self.temp_range << 2
+        heating = 1 if self.is_heating() else 2 if self.heat_waiting else 0
+        payload[10] = heating << 4 | self.temp_range << 2
         payload[11] = self.pumps[0] | self.pumps[1] << 2 | self.pumps[2] << 4 | self.pumps[3] << 6
-        payload[12] = self.pumps[4] | self.pumps[5] << 6
+        payload[12] = self.pumps[4] | self.pumps[5] << 2
         payload[13] = int(self.pumps[0] != 0 or filter_mode != 0) << 1 | (0x03 if self.blower else 0) << 2
-        payload[14] = (0x03 if self.lights[0] else 0) | (0xC0 if self.lights[1] else 0)
+        payload[14] = (0x03 if self.lights[0] else 0) | (0x0C if self.lights[1] else 0)
         payload[15] = int(self.mister) | int(self.aux[0]) << 3 | int(self.aux[1]) << 4
         payload[20] = self.set_temp
         payload[22] = int(self.standby_mode)
@@ -202,7 +204,8 @@ class FakeSpa:
         elif item == 0x50:
             self.temp_range ^= 1
         elif item == 0x51:
-            self.heat_mode = 0 if self.heat_mode else 1
+            # Ready -> Rest, Rest -> Ready, Ready in Rest -> Rest
+            self.heat_mode = 1 if self.heat_mode in (0, 2) else 0
         elif item == 0x3C:
             self.hold_mode = not self.hold_mode
             self.hold_remaining = 60 if self.hold_mode else 0
