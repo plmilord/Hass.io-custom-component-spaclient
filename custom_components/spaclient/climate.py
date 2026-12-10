@@ -3,7 +3,7 @@
 from . import SpaClientDevice
 from .const import _LOGGER, DOMAIN, ICONS, SPA
 from datetime import timedelta
-from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode
+from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.util.unit_conversion import TemperatureConverter
 
@@ -138,3 +138,17 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
     def available(self) -> bool:
         """Return True if entity is available."""
         return self._spaclient.get_gateway_status()
+
+    @property
+    def hvac_action(self):
+        """Return whether the heater is running right now."""
+        if self._spaclient.get_heating():
+            return HVACAction.HEATING
+        return HVACAction.IDLE
+
+    @property
+    def target_temperature_step(self):
+        """Return the setpoint step: the spa works in 0.5 °C or 1 °F."""
+        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
+            return 0.5
+        return 1
