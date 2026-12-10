@@ -3,13 +3,21 @@
 from . import SpaClientDevice
 from .const import _LOGGER, DOMAIN, ICONS, SPA
 from datetime import timedelta
+import math
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode
-from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
-from homeassistant.util.unit_conversion import TemperatureConverter
+from homeassistant.const import ATTR_TEMPERATURE, PRECISION_HALVES, PRECISION_WHOLE, UnitOfTemperature
 
 SCAN_INTERVAL = timedelta(seconds=1)
 
 SUPPORT_HVAC = [HVACMode.HEAT, HVACMode.OFF]
+
+# Home Assistant 2026.11 renamed the climate temperature properties to native_*
+NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_temperature_unit")
+
+
+def fahrenheit_to_celsius(value):
+    """Convert a temperature to Celsius, rounded to the spa's 0.5 °C step."""
+    return math.floor((value - 32) * 5 / 9 * 2 + 0.5) / 2
 
 
 async def async_setup_entry(hass, config_entry, async_add_entities):
@@ -61,39 +69,41 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
         """Return the list of supported features."""
         return ClimateEntityFeature.TARGET_TEMPERATURE
 
-    @property
-    def current_temperature(self):
-        """Return the current temperature."""
-        if self._spaclient.get_current_temp() != None:
-            if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS and self._spaclient.temp_scale == "Fahrenheit":
-                return round(TemperatureConverter.convert(self._spaclient.get_current_temp(), UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2) / 2
-            if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS and self._spaclient.temp_scale == "Celsius":
-                return self._spaclient.get_current_temp() / 2
-            if self.hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT and self._spaclient.temp_scale == "Celsius":
-                return round(TemperatureConverter.convert(self._spaclient.get_current_temp() / 2, UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT) * 2) / 2
-            return self._spaclient.get_current_temp()
-        return None
+    # Temperatures are reported in the spa's own scale (°F, or 0.5 °C steps);
+    # Home Assistant converts them to the unit system of the user.
 
     @property
-    def target_temperature(self):
+    def native_temperature_unit(self):
+        """Return the temperature scale the spa is set to."""
+        if self._spaclient.temp_scale == "Celsius":
+            return UnitOfTemperature.CELSIUS
+        return UnitOfTemperature.FAHRENHEIT
+
+    def _from_spa(self, value):
+        """Spa value (°F, or half degrees Celsius) to the native unit."""
+        if value is None:
+            return None
+        if self._spaclient.temp_scale == "Celsius":
+            return value / 2
+        return value
+
+    @property
+    def native_current_temperature(self):
+        """Return the current temperature."""
+        return self._from_spa(self._spaclient.get_current_temp())
+
+    @property
+    def native_target_temperature(self):
         """Return the target temperature."""
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS and self._spaclient.temp_scale == "Fahrenheit":
-            return round(TemperatureConverter.convert(self._spaclient.get_set_temp(), UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2) / 2
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS and self._spaclient.temp_scale == "Celsius":
-            return self._spaclient.get_set_temp() / 2
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT and self._spaclient.temp_scale == "Celsius":
-            return round(TemperatureConverter.convert(self._spaclient.get_set_temp() / 2, UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT) * 2) / 2
-        return self._spaclient.get_set_temp()
+        return self._from_spa(self._spaclient.get_set_temp())
 
     async def async_set_temperature(self, **kwargs):
+        """Set the target temperature, received in the native unit."""
         temperature = kwargs[ATTR_TEMPERATURE]
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS and self._spaclient.temp_scale == "Fahrenheit":
-            temperature = round(TemperatureConverter.convert(temperature, UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT))
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS and self._spaclient.temp_scale == "Celsius":
-            temperature = temperature * 2
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT and self._spaclient.temp_scale == "Celsius":
-            temperature = round(TemperatureConverter.convert(temperature, UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2)
-        await self._spaclient.set_temperature(temperature)
+        if self._spaclient.temp_scale == "Celsius":
+            temperature *= 2
+        # Round half up (round() would turn 100.5 into 100)
+        await self._spaclient.set_temperature(math.floor(temperature + 0.5))
 
     async def async_set_hvac_mode(self, hvac_mode):
         """Set new target HVAC mode."""
@@ -101,34 +111,50 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
             return HVACMode.HEAT
         return HVACMode.OFF
 
+    def _limit(self, fahrenheit):
+        """Range limits are always reported by the spa in °F."""
+        if self._spaclient.temp_scale == "Celsius":
+            return fahrenheit_to_celsius(fahrenheit)
+        return fahrenheit
+
     @property
     def min_temp(self):
-        """Return the minimum temperature."""
+        """Return the minimum temperature, in the native unit."""
         if self._spaclient.get_temp_range() == "High":
-            if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
-                return round(TemperatureConverter.convert(self._spaclient.get_high_range_min(), UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2) / 2
-            return TemperatureConverter.convert(self._spaclient.get_high_range_min(), UnitOfTemperature.FAHRENHEIT, self.temperature_unit)
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
-            return round(TemperatureConverter.convert(self._spaclient.get_low_range_min(), UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2) / 2
-        return TemperatureConverter.convert(self._spaclient.get_low_range_min(), UnitOfTemperature.FAHRENHEIT, self.temperature_unit)
+            return self._limit(self._spaclient.get_high_range_min())
+        return self._limit(self._spaclient.get_low_range_min())
 
     @property
     def max_temp(self):
-        """Return the maximum temperature."""
+        """Return the maximum temperature, in the native unit."""
         if self._spaclient.get_temp_range() == "High":
-            if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
-                return round(TemperatureConverter.convert(self._spaclient.get_high_range_max(), UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2) / 2
-            return TemperatureConverter.convert(self._spaclient.get_high_range_max(), UnitOfTemperature.FAHRENHEIT, self.temperature_unit)
-        if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
-            return round(TemperatureConverter.convert(self._spaclient.get_low_range_max(), UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.CELSIUS) * 2) / 2
-        return TemperatureConverter.convert(self._spaclient.get_low_range_max(), UnitOfTemperature.FAHRENHEIT, self.temperature_unit)
+            return self._limit(self._spaclient.get_high_range_max())
+        return self._limit(self._spaclient.get_low_range_max())
 
     @property
-    def temperature_unit(self):
-        """Return the unit of measurement used by the platform."""
+    def precision(self):
+        """Show temperatures by 0.5 °C or 1 °F, like the spa."""
         if self.hass.config.units.temperature_unit == UnitOfTemperature.CELSIUS:
-            return UnitOfTemperature.CELSIUS
-        return UnitOfTemperature.FAHRENHEIT
+            return PRECISION_HALVES
+        return PRECISION_WHOLE
+
+    if not NATIVE_TEMPERATURE_API:
+        # Before Home Assistant 2026.11, the same values had these names
+
+        @property
+        def temperature_unit(self):
+            """Return the temperature scale the spa is set to."""
+            return self.native_temperature_unit
+
+        @property
+        def current_temperature(self):
+            """Return the current temperature."""
+            return self.native_current_temperature
+
+        @property
+        def target_temperature(self):
+            """Return the target temperature."""
+            return self.native_target_temperature
 
     @property
     def available(self) -> bool:
