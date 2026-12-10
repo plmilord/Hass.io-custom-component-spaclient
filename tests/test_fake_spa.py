@@ -30,9 +30,9 @@ SETUP_REQUESTS = (
 )
 
 
-def load_switch_platform():
-    """Load the real switch.py with minimal Home Assistant stand-ins."""
-    package = types.ModuleType("spa_switch_package")
+def load_platform(platform, package_name, ha_modules):
+    """Load a real platform module with minimal Home Assistant stand-ins."""
+    package = types.ModuleType(package_name)
     package.__path__ = []
 
     class SpaClientDevice:
@@ -40,27 +40,43 @@ def load_switch_platform():
             self._spaclient = spaclient
 
     package.SpaClientDevice = SpaClientDevice
-    const = types.ModuleType("spa_switch_package.const")
-    const._LOGGER = logging.getLogger("spaclient_switch_test")
+    const = types.ModuleType(package_name + ".const")
+    const._LOGGER = logging.getLogger("spaclient_platform_test")
     const.DOMAIN, const.ICONS, const.SPA = "spaclient", {}, "spa"
-    components = types.ModuleType("homeassistant.components")
-    switch = types.ModuleType("homeassistant.components.switch")
-    switch.SwitchEntity = object
-    sys.modules.update({
-        "spa_switch_package": package,
-        "spa_switch_package.const": const,
-        "homeassistant.components": components,
-        "homeassistant.components.switch": switch,
-    })
-    source = Path(spa_module.__file__).parent / "switch.py"
-    spec = importlib.util.spec_from_file_location("spa_switch_package.switch", source)
+    sys.modules.update({package_name: package, package_name + ".const": const})
+    sys.modules.setdefault("homeassistant.components", types.ModuleType("homeassistant.components"))
+    ha_const = sys.modules["homeassistant.const"]
+    ha_const.ATTR_TEMPERATURE = "temperature"
+    ha_const.PRECISION_HALVES, ha_const.PRECISION_WHOLE = 0.5, 1.0
+    sys.modules.update(ha_modules)
+    source = Path(spa_module.__file__).parent / (platform + ".py")
+    spec = importlib.util.spec_from_file_location(package_name + "." + platform, source)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
 
+def load_switch_platform():
+    switch = types.ModuleType("homeassistant.components.switch")
+    switch.SwitchEntity = object
+    return load_platform("switch", "spa_switch_package", {"homeassistant.components.switch": switch})
+
+
+def load_climate_platform(native_api):
+    """native_api: Home Assistant 2026.11+ (native_* temperature properties)."""
+    climate = types.ModuleType("homeassistant.components.climate")
+    climate.ClimateEntity = type("ClimateEntity", (), {"native_temperature_unit": None} if native_api else {})
+    climate.ClimateEntityFeature = types.SimpleNamespace(TARGET_TEMPERATURE=1)
+    climate.HVACAction = types.SimpleNamespace(HEATING="heating", IDLE="idle")
+    climate.HVACMode = types.SimpleNamespace(HEAT="heat", OFF="off")
+    name = "spa_climate_package" + ("" if native_api else "_legacy")
+    return load_platform("climate", name, {"homeassistant.components.climate": climate})
+
+
 switch_platform = load_switch_platform()
+climate_platform = load_climate_platform(native_api=True)
+legacy_climate_platform = load_climate_platform(native_api=False)
 
 
 class FakeSpaTests(unittest.IsolatedAsyncioTestCase):
@@ -274,6 +290,70 @@ class SingleSpeedPumpTests(PumpSwitchTests, FakeSpaTests):
         await self.wait_for_pump_status(2)
         self.assertEqual(self.spa.get_pump(1), "High")
         self.assertTrue(self.pump.is_on)
+
+def home_assistant(unit):
+    return types.SimpleNamespace(config=types.SimpleNamespace(units=types.SimpleNamespace(temperature_unit=unit)))
+
+
+class ThermostatTests(FakeSpaTests):
+    """Spa set to Fahrenheit: native values are the spa's own."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+        self.thermostat = climate_platform.SpaThermostat(self.spa, None)
+        self.thermostat.hass = home_assistant("C")
+
+    async def test_native_values_in_fahrenheit(self):
+        thermostat = self.thermostat
+        self.assertEqual(thermostat.native_temperature_unit, "F")
+        self.assertEqual(thermostat.native_current_temperature, 96)
+        self.assertEqual(thermostat.native_target_temperature, 100)
+        self.assertEqual((thermostat.min_temp, thermostat.max_temp), (80, 104))  # high range
+
+    async def test_set_temperature_rounds_half_up(self):
+        await self.thermostat.async_set_temperature(temperature=101.5)
+        await self.wait_until(lambda: self.fake.set_temp == 102)
+
+    async def test_display_precision_and_step_follow_home_assistant(self):
+        self.assertEqual((self.thermostat.precision, self.thermostat.target_temperature_step), (0.5, 0.5))
+        self.thermostat.hass = home_assistant("F")
+        self.assertEqual((self.thermostat.precision, self.thermostat.target_temperature_step), (1.0, 1))
+
+    async def test_uses_native_api_only_when_available(self):
+        self.assertTrue(climate_platform.NATIVE_TEMPERATURE_API)
+        self.assertNotIn("temperature_unit", vars(climate_platform.SpaThermostat))
+        self.assertFalse(legacy_climate_platform.NATIVE_TEMPERATURE_API)
+        legacy = legacy_climate_platform.SpaThermostat(self.spa, None)
+        self.assertEqual(legacy.temperature_unit, "F")
+        self.assertEqual(legacy.current_temperature, 96)
+        self.assertEqual(legacy.target_temperature, 100)
+
+
+class CelsiusThermostatTests(FakeSpaTests):
+    """Spa set to Celsius: the spa counts in half degrees."""
+
+    celsius = True
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+        self.thermostat = climate_platform.SpaThermostat(self.spa, None)
+        self.thermostat.hass = home_assistant("C")
+
+    async def test_native_values_in_celsius(self):
+        thermostat = self.thermostat
+        self.assertEqual(thermostat.native_temperature_unit, "C")
+        self.assertEqual(thermostat.native_current_temperature, 36.0)
+        self.assertEqual(thermostat.native_target_temperature, 38.0)
+        # Range limits come in °F from the spa: 80-104 °F
+        self.assertEqual((thermostat.min_temp, thermostat.max_temp), (26.5, 40.0))
+
+    async def test_set_temperature_in_half_degrees(self):
+        await self.thermostat.async_set_temperature(temperature=38.5)
+        await self.wait_until(lambda: self.fake.set_temp == 77)
+        await self.wait_until(lambda: self.thermostat.native_target_temperature == 38.5)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
