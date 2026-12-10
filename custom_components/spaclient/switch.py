@@ -207,7 +207,12 @@ class SpaPump(SpaClientDevice, SwitchEntity):
         self._spaclient.set_pump(self._pump_num, "Low")
 
     async def async_turn_off(self, **kwargs):
-        """Send the off command."""
+        """Send the off command.
+
+        A two-speed pump cycles Off -> Low -> High -> Off on each toggle, so
+        turning it off at Low moves it to High: the switch briefly shows off,
+        then on again with the next status update. A second turn off stops it.
+        """
         if self._spaclient.get_pump(self._pump_num) == "Low":
             return self._spaclient.set_pump(self._pump_num, "High")
 

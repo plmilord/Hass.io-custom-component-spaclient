@@ -2,16 +2,16 @@
 
 It listens on TCP port 4257 like the real module, sends a status update every
 second and answers the requests Spa Client sends during setup. Every piece of
-equipment is present (6 two-speed pumps, 2 lights, circulation pump, blower,
-mister, 2 auxiliaries), so all entities are created.
+equipment is present (6 pumps, 2 lights, circulation pump, blower, mister,
+2 auxiliaries), so all entities are created.
 
 Commands change the emulated state, and the water slowly heats up to the set
-temperature. Pumps cycle Off -> Low -> High -> Off on each toggle; this is an
-approximation, not a model of every Balboa controller.
+temperature. A spa has either two-speed pumps (each toggle: Off -> Low -> High
+-> Off) or single-speed pumps (Off <-> High), never a mix of both.
 
 Usage (Python 3.8+, standard library only):
 
-    python tests/fake_spa.py [--host 0.0.0.0] [--port 4257] [--celsius]
+    python tests/fake_spa.py [--host 0.0.0.0] [--port 4257] [--celsius] [--single-speed]
 
 Then add the Spa Client integration in Home Assistant with the IP address of
 the computer running the emulator. The unit tests also use this module.
@@ -72,8 +72,9 @@ def frame(message_type, payload):
 class FakeSpa:
     """State of the emulated spa and the module's protocol."""
 
-    def __init__(self, celsius=False):
+    def __init__(self, celsius=False, pump_speeds=2):
         self.celsius = celsius
+        self.pump_speeds = pump_speeds  # 1 or 2, the same for every pump
         # Temperatures are in °F, or in half degrees Celsius
         self.current_temp = 72 if celsius else 96
         self.set_temp = 76 if celsius else 100
@@ -144,8 +145,12 @@ class FakeSpa:
         if message_type != SETTINGS_REQUEST or not payload:
             return None
         if payload[0] == 0x00:
-            # Every pump is two-speed; lights, circulation pump, blower, mister, aux
-            return frame(CONFIGURATION, [0xAA, 0x82, 0xC3, 0x81, 0x33, 0x00])
+            # Pumps 1-4 (2 bits each), pumps 5-6, lights, circulation pump + blower, mister + aux
+            if self.pump_speeds == 1:
+                pumps = [0x55, 0x41]
+            else:
+                pumps = [0xAA, 0x82]
+            return frame(CONFIGURATION, pumps + [0xC3, 0x81, 0x33, 0x00])
         if payload[0] == 0x01:
             return frame(FILTER_CYCLES, self.filter_cycles)
         if payload[0] == 0x02:
@@ -182,7 +187,10 @@ class FakeSpa:
     def toggle(self, item):
         if 0x04 <= item <= 0x09:
             pump = item - 0x04
-            self.pumps[pump] = (self.pumps[pump] + 1) % 3
+            if self.pump_speeds == 1:
+                self.pumps[pump] = 0 if self.pumps[pump] else 2
+            else:
+                self.pumps[pump] = (self.pumps[pump] + 1) % 3
         elif item in (0x11, 0x12):
             self.lights[item - 0x11] = not self.lights[item - 0x11]
         elif item == 0x0C:
@@ -279,11 +287,12 @@ async def main():
     parser.add_argument("--host", default="0.0.0.0", help="address to listen on (default: all)")
     parser.add_argument("--port", type=int, default=PORT, help="TCP port (default: 4257)")
     parser.add_argument("--celsius", action="store_true", help="use Celsius instead of Fahrenheit")
+    parser.add_argument("--single-speed", action="store_true", help="single-speed pumps instead of two-speed")
     parser.add_argument("--verbose", action="store_true", help="log every frame received")
     args = parser.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(message)s")
 
-    spa = FakeSpa(celsius=args.celsius)
+    spa = FakeSpa(celsius=args.celsius, pump_speeds=1 if args.single_speed else 2)
     server = await spa.serve(args.host, args.port)
     _LOGGER.info("Fake spa listening on %s:%s (Ctrl+C to stop)", args.host, args.port)
     try:
