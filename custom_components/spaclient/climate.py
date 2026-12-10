@@ -30,6 +30,7 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
     def __init__(self, spaclient, config_entry):
         """Initialize the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "thermostat"
         self._spaclient = spaclient
         self._icon = ICONS.get('Spa Thermostat')
 
@@ -37,11 +38,6 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#spa_thermostat"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Spa Thermostat'
 
     @property
     def icon(self):

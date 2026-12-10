@@ -29,6 +29,8 @@ class SpaLight(SpaClientDevice, LightEntity):
     def __init__(self, light_num, spaclient, config_entry):
         """Initialize the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "light"
+        self._attr_translation_placeholders = {"number": str(light_num)}
         self._light_num = light_num
         self._spaclient = spaclient
 
@@ -36,11 +38,6 @@ class SpaLight(SpaClientDevice, LightEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#light_{str(self._light_num)}"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Light ' + str(self._light_num)
 
     @property
     def color_mode(self):

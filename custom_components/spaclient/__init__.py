@@ -124,6 +124,10 @@ async def update_listener(hass, config_entry):
 class SpaClientDevice(Entity):
     """Representation of a Spa Client device."""
 
+    # Entity names come from translations (entity.<platform>.<translation_key>.name),
+    # prefixed with the spa name given during setup
+    _attr_has_entity_name = True
+
     def __init__(self, spaclient, config_entry):
         """Initialize the Spa Client device."""
         self._device_name = config_entry.data[CONF_NAME]
