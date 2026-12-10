@@ -192,13 +192,15 @@ class spaclient:
 
     async def keep_alive_call(self):
         while True:
-            if self.socket_s is None:
-                await self.get_socket()
-            else:
-                try:
+            try:
+                if self.socket_s is None:
+                    await self.get_socket()
+                else:
                     await self.send_fault_log_request()
-                except (ConnectionError, TimeoutError):
-                    self._disconnect()
+            except (OSError, TimeoutError):
+                self._disconnect()
+            except Exception:  # Never stop reconnecting: log and try again later
+                _LOGGER.exception("Unexpected error in the spa keep-alive")
             await asyncio.sleep(30)
 
     def compute_checksum(self, length, payload):
@@ -319,7 +321,10 @@ class spaclient:
     async def read_all_msg(self):
         while True:
             if self.socket_s is not None:
-                await self.read_msg()
+                try:
+                    await self.read_msg()
+                except Exception:  # Never stop reading: log and go on with the next frame
+                    _LOGGER.exception("Unexpected error while reading the spa")
             await asyncio.sleep(.1)
 
 
@@ -717,14 +722,10 @@ class spaclient:
             return self.filter_2_begins_minute
 
     def get_filter_ends(self, filter_num):
-        if filter_num == 1:
-            if self.filter_1_begins_hour + self.filter_1_runs_hour >= 24:
-                return "%02d:%02d" % (self.filter_1_begins_hour + self.filter_1_runs_hour - 24, self.filter_1_begins_minute + self.filter_1_runs_minute)
-            return "%02d:%02d" % (self.filter_1_begins_hour + self.filter_1_runs_hour, self.filter_1_begins_minute + self.filter_1_runs_minute)
-        else:
-            if self.filter_2_begins_hour + self.filter_2_runs_hour >= 24:
-                return "%02d:%02d" % (self.filter_2_begins_hour + self.filter_2_runs_hour - 24, self.filter_2_begins_minute + self.filter_2_runs_minute)
-            return "%02d:%02d" % (self.filter_2_begins_hour + self.filter_2_runs_hour, self.filter_2_begins_minute + self.filter_2_runs_minute)
+        begins = self.get_filter_begins_hour(filter_num) * 60 + self.get_filter_begins_minute(filter_num)
+        runs = self.get_filter_runs_hour(filter_num) * 60 + self.get_filter_runs_minute(filter_num)
+        # Carry the minutes into the hours, and wrap past midnight
+        return "%02d:%02d" % divmod((begins + runs) % 1440, 60)
 
     def get_filter_mode(self, filter_num):
         if filter_num == 1:
@@ -1048,8 +1049,11 @@ class spaclient:
         if pump_num == 6:
             self.pump6 = value
 
-    def set_standby_mode(self):
+    def set_standby_mode(self, value):
+        if self.standby_mode == value:
+            return
         self.send_toggle_message(0x1d)
+        self.standby_mode = value
 
     def set_temp_range(self, value):
         if self.temp_range == value:
