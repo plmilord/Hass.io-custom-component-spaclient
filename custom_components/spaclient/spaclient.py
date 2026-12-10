@@ -1,7 +1,6 @@
 """Spa Client integration."""
 import asyncio
 from contextlib import suppress
-import logging
 import homeassistant.util.dt as dt_util
 
 # Import the device class from the component that you want to support
@@ -66,12 +65,12 @@ class spaclient:
         self.information_loaded = False
 
         """ Configuration variables """
-        self.cfg_pump_array = [0, 0, 0, 0, 0, 0] #To switch to development mode, replace the 0 with 1
-        self.cfg_light_array = [0, 0]            #To switch to development mode, replace the 0 with 1
-        self.cfg_circ_pump_array = [0]           #To switch to development mode, replace the 0 with 1
-        self.cfg_blower_array = [0]              #To switch to development mode, replace the 0 with 1
-        self.cfg_mister_array = [0]              #To switch to development mode, replace the 0 with 1
-        self.cfg_aux_array = [0, 0]              #To switch to development mode, replace the 0 with 1
+        self.cfg_pump_array = [0, 0, 0, 0, 0, 0]
+        self.cfg_light_array = [0, 0]
+        self.cfg_circ_pump_array = [0]
+        self.cfg_blower_array = [0]
+        self.cfg_mister_array = [0]
+        self.cfg_aux_array = [0, 0]
         self.configuration_loaded = False
 
         """ Module identification variables """
@@ -1033,145 +1032,3 @@ class spaclient:
 
     def set_temperature_scale(self, temperature_scale): #Not use yet!
         self.send_message(b'\x0a\xbf\x27', bytes([]) + bytes([]))
-
-
-    def print_variables(self):
-        if not _LOGGER.isEnabledFor(logging.DEBUG):
-            return
-        _LOGGER.debug("")
-        _LOGGER.debug("======================")
-        _LOGGER.debug("<< socket variables >>")
-        _LOGGER.debug("======================")
-        _LOGGER.debug("self.socket_is_connected = %s", self.socket_is_connected)
-        _LOGGER.debug("self.socket_l = %s", self.socket_l)
-        _LOGGER.debug("self.socket_s = %s", self.socket_s)
-        _LOGGER.debug("self.socket_host_ip = %s", self.socket_host_ip)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("=============================")
-        _LOGGER.debug("<< Status update variables >>")
-        _LOGGER.debug("=============================")
-        _LOGGER.debug("self.hold_mode= %s", self.hold_mode)
-        _LOGGER.debug("self.priming = %s", self.priming)
-        _LOGGER.debug("self.current_temp = %s", self.current_temp)
-        _LOGGER.debug("self.hour = %s", self.hour)
-        _LOGGER.debug("self.minute = %s", self.minute)
-        _LOGGER.debug("self.heat_mode = %s", self.heat_mode)
-        _LOGGER.debug("self.hold_mode_remain_time = %s", self.hold_mode_remain_time)
-        _LOGGER.debug("self.temp_scale = %s", self.temp_scale)
-        _LOGGER.debug("self.filter_mode = %s", self.filter_mode)
-        _LOGGER.debug("self.time_scale = %s", self.time_scale)
-        _LOGGER.debug("self.heating = %s", self.heating)
-        _LOGGER.debug("self.temp_range = %s", self.temp_range)
-        _LOGGER.debug("self.pump1 = %s", self.pump1)
-        _LOGGER.debug("self.pump2 = %s", self.pump2)
-        _LOGGER.debug("self.pump3 = %s", self.pump3)
-        _LOGGER.debug("self.pump4 = %s", self.pump4)
-        _LOGGER.debug("self.pump5 = %s", self.pump5)
-        _LOGGER.debug("self.pump6 = %s", self.pump6)
-        _LOGGER.debug("self.circ_pump = %s", self.circ_pump)
-        _LOGGER.debug("self.blower = %s", self.blower)
-        _LOGGER.debug("self.light1 = %s", self.light1)
-        _LOGGER.debug("self.light2 = %s", self.light2)
-        _LOGGER.debug("self.mister = %s", self.mister)
-        _LOGGER.debug("self.aux1 = %s", self.aux1)
-        _LOGGER.debug("self.aux2 = %s", self.aux2)
-        _LOGGER.debug("self.set_temp = %s", self.set_temp)
-        _LOGGER.debug("self.standby_mode = %s", self.standby_mode)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("===========================")
-        _LOGGER.debug("<< Information variables >>")
-        _LOGGER.debug("===========================")
-        _LOGGER.debug("self.information_loaded = %s", self.information_loaded)
-        _LOGGER.debug("self.info_model_name = %s", self.info_model_name)
-        _LOGGER.debug("self.info_cfg_sig = %s", self.info_cfg_sig)
-        _LOGGER.debug("self.info_sw_vers = %s", self.info_sw_vers)
-        _LOGGER.debug("self.info_setup = %s", self.info_setup)
-        _LOGGER.debug("self.info_ssid = %s", self.info_ssid)
-        _LOGGER.debug("self.info_heater_voltage = %s", self.info_heater_voltage)
-        _LOGGER.debug("self.info_heater_type = %s", self.info_heater_type)
-        _LOGGER.debug("self.info_dip_switch = %s", self.info_dip_switch)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("=============================")
-        _LOGGER.debug("<< Configuration variables >>")
-        _LOGGER.debug("=============================")
-        _LOGGER.debug("self.configuration_loaded = %s", self.configuration_loaded)
-        _LOGGER.debug("self.cfg_pump_array = %s", self.cfg_pump_array)
-        _LOGGER.debug("self.cfg_light_array = %s", self.cfg_light_array)
-        _LOGGER.debug("self.cfg_circ_pump_array = %s", self.cfg_circ_pump_array)
-        _LOGGER.debug("self.cfg_blower_array = %s", self.cfg_blower_array)
-        _LOGGER.debug("self.cfg_mister_array = %s", self.cfg_mister_array)
-        _LOGGER.debug("self.cfg_aux_array = %s", self.cfg_aux_array)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("=====================================")
-        _LOGGER.debug("<< Module identification variables >>")
-        _LOGGER.debug("=====================================")
-        _LOGGER.debug("self.module_identification_loaded = %s", self.module_identification_loaded)
-        _LOGGER.debug("self.id_macaddr = %s", self.id_macaddr)
-        _LOGGER.debug("self.id_mac_oui = %s", self.id_mac_oui)
-        _LOGGER.debug("self.id_mac_nic = %s", self.id_mac_nic)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("=============================")
-        _LOGGER.debug("<< Filter cycles variables >>")
-        _LOGGER.debug("=============================")
-        _LOGGER.debug("self.filter_cycles_loaded = %s", self.filter_cycles_loaded)
-        _LOGGER.debug("self.filter_1_begins_hour = %s", self.filter_1_begins_hour)
-        _LOGGER.debug("self.filter_1_begins_minute = %s", self.filter_1_begins_minute)
-        _LOGGER.debug("self.filter_1_runs_hour = %s", self.filter_1_runs_hour)
-        _LOGGER.debug("self.filter_1_runs_minute = %s", self.filter_1_runs_minute)
-        _LOGGER.debug("self.filter_2_enabled = %s", self.filter_2_enabled)
-        _LOGGER.debug("self.filter_2_begins_hour = %s", self.filter_2_begins_hour)
-        _LOGGER.debug("self.filter_2_begins_minute = %s", self.filter_2_begins_minute)
-        _LOGGER.debug("self.filter_2_runs_hour = %s", self.filter_2_runs_hour)
-        _LOGGER.debug("self.filter_2_runs_minute = %s", self.filter_2_runs_minute)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("======================================")
-        _LOGGER.debug("<< Additional information variables >>")
-        _LOGGER.debug("======================================")
-        _LOGGER.debug("self.additional_information_loaded = %s", self.additional_information_loaded)
-        _LOGGER.debug("self.add_info_low_range_min = %s", self.add_info_low_range_min)
-        _LOGGER.debug("self.add_info_low_range_max = %s", self.add_info_low_range_max)
-        _LOGGER.debug("self.add_info_high_range_min = %s", self.add_info_high_range_min)
-        _LOGGER.debug("self.add_info_high_range_max = %s", self.add_info_high_range_max)
-        _LOGGER.debug("self.add_info_nb_of_pumps = %s", self.add_info_nb_of_pumps)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("===========================")
-        _LOGGER.debug("<< Preferences variables >>")
-        _LOGGER.debug("===========================")
-        _LOGGER.debug("self.preferences_loaded = %s", self.preferences_loaded)
-        _LOGGER.debug("self.pref_reminder = %s", self.pref_reminder)
-        _LOGGER.debug("self.pref_temp_scale = %s", self.pref_temp_scale)
-        _LOGGER.debug("self.pref_clock_mode = %s", self.pref_clock_mode)
-        _LOGGER.debug("self.pref_clean_up_cycle = %s", self.pref_clean_up_cycle)
-        _LOGGER.debug("self.pref_dolphin_address = %s", self.pref_dolphin_address)
-        _LOGGER.debug("self.pref_m8_ai = %s", self.pref_m8_ai)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("=========================")
-        _LOGGER.debug("<< Fault log variables >>")
-        _LOGGER.debug("=========================")
-        _LOGGER.debug("self.fault_log_loaded = %s", self.fault_log_loaded)
-        _LOGGER.debug("self.fault_log_total_entries = %s", self.fault_log_total_entries)
-        _LOGGER.debug("self.fault_log_entry_nb = %s", self.fault_log_entry_nb)
-        _LOGGER.debug("self.fault_log_msg_code = %s", self.fault_log_msg_code)
-        _LOGGER.debug("self.fault_log_days_ago = %s", self.fault_log_days_ago)
-        _LOGGER.debug("self.fault_log_msg_hour = %s", self.fault_log_msg_hour)
-        _LOGGER.debug("self.fault_log_msg_minute = %s", self.fault_log_msg_minute)
-        _LOGGER.debug("self.fault_log_todo = %s", self.fault_log_todo)
-        _LOGGER.debug("self.fault_log_set_temp = %s", self.fault_log_set_temp)
-        _LOGGER.debug("self.fault_log_sensor_a_temp = %s", self.fault_log_sensor_a_temp)
-        _LOGGER.debug("self.fault_log_sensor_b_temp = %s", self.fault_log_sensor_b_temp)
-
-        _LOGGER.debug("")
-        _LOGGER.debug("=========================")
-        _LOGGER.debug("<< GFCI test variables >>")
-        _LOGGER.debug("=========================")
-        _LOGGER.debug("self.gfci_test_loaded = %s", self.gfci_test_loaded)
-        _LOGGER.debug("self.gfci_test_result = %s", self.gfci_test_result)
-        _LOGGER.debug("")

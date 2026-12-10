@@ -324,7 +324,6 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.spa.validate_connection = AsyncMock(return_value=True)
         self.spa.close = AsyncMock(wraps=self.spa.close)
         self.spa.set_current_time = AsyncMock()
-        self.spa.print_variables = Mock()
         for name in (
             "send_additional_information_request", "send_configuration_request",
             "send_fault_log_request", "send_filter_cycles_request",

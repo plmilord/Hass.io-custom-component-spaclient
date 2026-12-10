@@ -69,7 +69,6 @@ async def async_setup_entry(hass, config_entry):
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, async_stop)
     )
 
-    spa.print_variables()
     return True
 
 
