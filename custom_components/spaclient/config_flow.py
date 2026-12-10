@@ -28,22 +28,10 @@ DATA_SCHEMA = vol.Schema(
 )
 
 
-@callback
-def configured_instances(hass):
-    """Return a set of configured Spa Client instances."""
-
-    return {entry.title for entry in hass.config_entries.async_entries(DOMAIN)}
-
-
 class SpaClientConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Spa Client."""
 
     VERSION = 1
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_PUSH
-
-    async def async_step_import(self, import_config):
-        """Import a config entry from configuration.yaml."""
-        return await self.async_step_user(import_config)
 
     async def async_step_user(self, user_input=None):
         """Handle the initial step."""
@@ -51,7 +39,7 @@ class SpaClientConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input:
             try:
                 await validate_input(self.hass, user_input)
-                return self.async_create_entry(title="", data=user_input)
+                return self.async_create_entry(title=user_input[CONF_NAME], data=user_input)
             except AlreadyConfigured:
                 return self.async_abort(reason="already_configured")
             except CannotConnect:
@@ -100,8 +88,8 @@ async def validate_input(hass, data):
     finally:
         await spa.close()
 
-    if not connected:                                                    #To switch to development mode, comment out this line
-        raise CannotConnect                                              #To switch to development mode, comment out this line
+    if not connected:  # To switch to development mode, comment out these two lines
+        raise CannotConnect
 
 
 class CannotConnect(exceptions.HomeAssistantError):
