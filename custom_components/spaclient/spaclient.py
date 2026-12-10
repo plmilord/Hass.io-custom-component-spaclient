@@ -1066,6 +1066,3 @@ class spaclient:
 
     async def set_temperature(self, temp):
         self.send_message(b'\x0a\xbf\x20', bytes([int(temp)]))
-
-    def set_temperature_scale(self, temperature_scale): #Not use yet!
-        self.send_message(b'\x0a\xbf\x27', bytes([]) + bytes([]))
