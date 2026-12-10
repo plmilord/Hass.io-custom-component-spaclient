@@ -628,8 +628,8 @@ class spaclient:
         self.light1 = byte_array[14] & 0x03 == 0x03
         self.light2 = byte_array[14] >> 6 & 0x03 == 0x03
         self.mister = "Off" if (byte_array[15] & 0x01) == 0 else "On"
-        self.aux1 = byte_array[15] & 0x08
-        self.aux2 = byte_array[15] & 0x10
+        self.aux1 = "Off" if (byte_array[15] & 0x08) == 0 else "On"
+        self.aux2 = "Off" if (byte_array[15] & 0x10) == 0 else "On"
         self.set_temp = byte_array[20]
         self.standby_mode = 1 if (byte_array[22] & 0x01) == 1 else 0
 

@@ -140,6 +140,25 @@ class CommandTests(FakeSpaTests):
         self.assertTrue(self.spa.get_light(2))
         self.assertEqual(self.spa.get_mister(), "On")
 
+    async def test_auxiliary_reports_off_and_on(self):
+        self.assertEqual(self.spa.get_aux(1), "Off")
+        self.assertEqual(self.spa.get_aux(2), "Off")
+        # As if someone turned Aux 2 on at the spa's panel
+        self.fake.aux[1] = True
+        await self.wait_until(lambda: self.spa.get_aux(2) == "On")
+        self.assertEqual(self.spa.get_aux(1), "Off")
+
+    async def test_auxiliary_on_twice_stays_on(self):
+        self.spa.set_aux(1, "On")
+        await self.wait_until(lambda: self.fake.aux[0])
+        await self.wait_until(lambda: self.spa.status_chunk_array[3 + 15] & 0x08)
+        # Already on: a second "on" must not send a toggle that turns it off
+        self.spa.set_aux(1, "On")
+        await asyncio.sleep(0.3)
+        self.assertTrue(self.fake.aux[0])
+        self.spa.set_aux(1, "Off")
+        await self.wait_until(lambda: not self.fake.aux[0])
+
     async def test_set_temperature(self):
         await self.spa.set_temperature(102)
         await self.wait_until(lambda: self.fake.set_temp == 102)
