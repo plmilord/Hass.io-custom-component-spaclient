@@ -5,8 +5,11 @@ No Home Assistant instance or spa is needed.
 """
 import asyncio
 from datetime import time
+import importlib.util
+import logging
 from pathlib import Path
 import sys
+import types
 import unittest
 from unittest.mock import patch
 
@@ -27,11 +30,45 @@ SETUP_REQUESTS = (
 )
 
 
+def load_switch_platform():
+    """Load the real switch.py with minimal Home Assistant stand-ins."""
+    package = types.ModuleType("spa_switch_package")
+    package.__path__ = []
+
+    class SpaClientDevice:
+        def __init__(self, spaclient, config_entry):
+            self._spaclient = spaclient
+
+    package.SpaClientDevice = SpaClientDevice
+    const = types.ModuleType("spa_switch_package.const")
+    const._LOGGER = logging.getLogger("spaclient_switch_test")
+    const.DOMAIN, const.ICONS, const.SPA = "spaclient", {}, "spa"
+    components = types.ModuleType("homeassistant.components")
+    switch = types.ModuleType("homeassistant.components.switch")
+    switch.SwitchEntity = object
+    sys.modules.update({
+        "spa_switch_package": package,
+        "spa_switch_package.const": const,
+        "homeassistant.components": components,
+        "homeassistant.components.switch": switch,
+    })
+    source = Path(spa_module.__file__).parent / "switch.py"
+    spec = importlib.util.spec_from_file_location("spa_switch_package.switch", source)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+switch_platform = load_switch_platform()
+
+
 class FakeSpaTests(unittest.IsolatedAsyncioTestCase):
     celsius = False
+    pump_speeds = 2
 
     async def asyncSetUp(self):
-        self.fake = fake_spa.FakeSpa(celsius=self.celsius)
+        self.fake = fake_spa.FakeSpa(celsius=self.celsius, pump_speeds=self.pump_speeds)
         self.server = await self.fake.serve("127.0.0.1", 0)
         port = self.server.sockets[0].getsockname()[1]
         real_open_connection = asyncio.open_connection
@@ -175,6 +212,55 @@ class CommandTests(FakeSpaTests):
         self.spa.set_filter2_enabled(0)
         await self.wait_until(lambda: self.fake.filter_cycles[4] == 8)
 
+
+class PumpSwitchTests:
+    """Drives the real SpaPump switch; mixed into one class per pump type."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+        self.pump = switch_platform.SpaPump(1, self.spa, None)
+
+    async def wait_for_pump_status(self, value):
+        """Wait until the status frame the client last read shows pump 1 at value."""
+        await self.wait_until(lambda: self.spa.status_chunk_array[3 + 11] & 0x03 == value)
+
+    async def test_switch_turns_off_from_high_speed(self):
+        self.fake.pumps[0] = 2
+        await self.wait_for_pump_status(2)
+        self.assertEqual(self.spa.get_pump(1), "High")
+        await self.pump.async_turn_off()
+        await self.wait_until(lambda: self.fake.pumps[0] == 0)
+        await self.wait_for_pump_status(0)
+        self.assertFalse(self.pump.is_on)
+
+
+class TwoSpeedPumpTests(PumpSwitchTests, FakeSpaTests):
+    pump_speeds = 2
+
+    async def test_detected_as_two_speed(self):
+        self.assertEqual(self.spa.get_pump_list(), [2] * 6)
+
+    async def test_switch_turns_on_at_low_speed(self):
+        await self.pump.async_turn_on()
+        await self.wait_until(lambda: self.fake.pumps[0] == 1)
+        await self.wait_for_pump_status(1)
+        self.assertEqual(self.spa.get_pump(1), "Low")
+        self.assertTrue(self.pump.is_on)
+
+
+class SingleSpeedPumpTests(PumpSwitchTests, FakeSpaTests):
+    pump_speeds = 1
+
+    async def test_detected_as_single_speed(self):
+        self.assertEqual(self.spa.get_pump_list(), [1] * 6)
+
+    async def test_switch_turns_on_at_high_speed(self):
+        await self.pump.async_turn_on()
+        await self.wait_until(lambda: self.fake.pumps[0] == 2)
+        await self.wait_for_pump_status(2)
+        self.assertEqual(self.spa.get_pump(1), "High")
+        self.assertTrue(self.pump.is_on)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
