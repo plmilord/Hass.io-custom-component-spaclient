@@ -1,0 +1,161 @@
+"""End-to-end coverage of the spa client against the bwa module emulator.
+
+Run with a Python 3.11+ interpreter: python -m unittest discover -s tests -v
+No Home Assistant instance or spa is needed.
+"""
+import asyncio
+from datetime import time
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import fake_spa  # noqa: E402
+from test_spaclient import spa_module  # noqa: E402
+
+SETUP_REQUESTS = (
+    "send_additional_information_request",
+    "send_configuration_request",
+    "send_fault_log_request",
+    "send_filter_cycles_request",
+    "send_gfci_test_request",
+    "send_information_request",
+    "send_module_identification_request",
+    "send_preferences_request",
+)
+
+
+class FakeSpaTests(unittest.IsolatedAsyncioTestCase):
+    celsius = False
+
+    async def asyncSetUp(self):
+        self.fake = fake_spa.FakeSpa(celsius=self.celsius)
+        self.server = await self.fake.serve("127.0.0.1", 0)
+        port = self.server.sockets[0].getsockname()[1]
+        real_open_connection = asyncio.open_connection
+
+        async def emulator_connection(host, requested_port, **kwargs):
+            self.assertEqual(requested_port, fake_spa.PORT)
+            return await real_open_connection("127.0.0.1", port, **kwargs)
+
+        self.patch = patch.object(spa_module.asyncio, "open_connection", emulator_connection)
+        self.patch.start()
+        self.spa = spa_module.spaclient("127.0.0.1")
+        self.tasks = []
+
+    async def asyncTearDown(self):
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        await self.spa.close()
+        await self.fake.close(self.server)
+        self.patch.stop()
+
+    async def set_up_like_home_assistant(self):
+        """Same sequence as async_setup_entry."""
+        self.assertTrue(await self.spa.validate_connection())
+        for request in SETUP_REQUESTS:
+            await getattr(self.spa, request)()
+        self.tasks.append(asyncio.create_task(self.spa.read_all_msg()))
+
+    async def wait_until(self, condition):
+        async with asyncio.timeout(3):
+            while not condition():
+                await asyncio.sleep(0.02)
+
+
+class SetupTests(FakeSpaTests):
+    async def test_setup_reads_every_message(self):
+        await self.set_up_like_home_assistant()
+        spa = self.spa
+        self.assertTrue(spa.get_gateway_status())
+        self.assertEqual(spa.get_model_name(), "BP2100G1")
+        self.assertEqual(spa.get_ssid(), "M100_201 V47.0")
+        self.assertEqual(spa.get_macaddr(), "00:15:27:aa:bb:cc")
+        self.assertEqual(spa.temp_scale, "Fahrenheit")
+        self.assertEqual(spa.get_current_temp(), 96)
+        self.assertEqual(spa.get_set_temp(), 100)
+        self.assertEqual(spa.get_temp_range(), "High")
+        self.assertEqual((spa.get_high_range_min(), spa.get_high_range_max()), (80, 104))
+        self.assertEqual((spa.get_low_range_min(), spa.get_low_range_max()), (80, 99))
+        self.assertEqual(spa.get_fault_log_msg_code(), 16)
+        self.assertEqual(spa.gfci_test_result, 1)
+        self.assertEqual(spa.pref_temp_scale, "Fahrenheit")
+
+    async def test_setup_detects_all_equipment(self):
+        await self.set_up_like_home_assistant()
+        spa = self.spa
+        self.assertEqual(spa.get_pump_list(), [2, 2, 2, 2, 2, 2])
+        self.assertEqual(spa.get_light_list(), [1, 1])
+        self.assertEqual(spa.get_circ_pump_list(), [1])
+        self.assertEqual(spa.get_blower_list(), [1])
+        self.assertEqual(spa.get_mister_list(), [1])
+        self.assertEqual(spa.get_aux_list(), [1, 1])
+
+    async def test_setup_reads_filter_cycles(self):
+        await self.set_up_like_home_assistant()
+        spa = self.spa
+        self.assertEqual((spa.get_filter_begins_hour(1), spa.get_filter_begins_minute(1)), (20, 0))
+        self.assertEqual((spa.get_filter_runs_hour(1), spa.get_filter_runs_minute(1)), (2, 0))
+        self.assertEqual(spa.get_filter2_enabled(), 1)
+        self.assertEqual((spa.get_filter_begins_hour(2), spa.get_filter_begins_minute(2)), (8, 0))
+        self.assertEqual((spa.get_filter_runs_hour(2), spa.get_filter_runs_minute(2)), (1, 0))
+
+
+class CelsiusSetupTests(FakeSpaTests):
+    celsius = True
+
+    async def test_temperatures_are_in_half_degrees(self):
+        await self.set_up_like_home_assistant()
+        self.assertEqual(self.spa.temp_scale, "Celsius")
+        self.assertEqual(self.spa.get_current_temp(), 72)  # 36 °C
+        self.assertEqual(self.spa.get_set_temp(), 76)  # 38 °C
+
+
+class CommandTests(FakeSpaTests):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+
+    async def test_light_turns_on_and_off(self):
+        self.spa.set_light(1, True)
+        await self.wait_until(lambda: self.fake.lights[0])
+        self.spa.set_light(1, False)
+        await self.wait_until(lambda: not self.fake.lights[0])
+        await self.wait_until(lambda: self.spa.get_light(1) is False)
+
+    async def test_pump_and_blower_commands(self):
+        self.spa.set_pump(2, "Low")
+        self.spa.set_blower("On")
+        await self.wait_until(lambda: self.fake.pumps[1] == 1 and self.fake.blower)
+
+    async def test_changes_made_at_the_spa_reach_the_client(self):
+        # As if someone pressed the buttons on the spa's panel
+        self.fake.pumps[5] = 2
+        self.fake.lights[1] = True
+        self.fake.mister = True
+        await self.wait_until(lambda: self.spa.get_pump(6) == "High")
+        self.assertTrue(self.spa.get_light(2))
+        self.assertEqual(self.spa.get_mister(), "On")
+
+    async def test_set_temperature(self):
+        await self.spa.set_temperature(102)
+        await self.wait_until(lambda: self.fake.set_temp == 102)
+        await self.wait_until(lambda: self.spa.get_set_temp() == 102)
+
+    async def test_heat_mode_and_temperature_range(self):
+        self.spa.set_heat_mode("Rest")
+        self.spa.set_temp_range("Low")
+        await self.wait_until(lambda: self.fake.heat_mode == 1 and self.fake.temp_range == 0)
+
+    async def test_filter_cycle_times(self):
+        self.spa.set_filter_cycle_begins_time(1, time(21, 30))
+        await self.wait_until(lambda: self.fake.filter_cycles[:2] == [21, 30])
+        self.spa.set_filter2_enabled(0)
+        await self.wait_until(lambda: self.fake.filter_cycles[4] == 8)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

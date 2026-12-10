@@ -91,6 +91,22 @@ Time sync with Home Assistant | ✓
 
 When reporting a problem, please attach the diagnostics file: **Settings > Devices & services > Spa Client > ⋮ > Download diagnostics**. The spa's IP address and MAC address are removed from it automatically.
 
+## Development
+
+No spa? `tests/fake_spa.py` emulates a bwa Wi-Fi Module with every piece of equipment (6 pumps, 2 lights, circulation pump, blower, mister, 2 auxiliaries). It only needs Python 3.8+:
+
+```
+python tests/fake_spa.py            # add --celsius for a spa set to Celsius
+```
+
+Then add the Spa Client integration with the IP address of the computer running the emulator. Commands from Home Assistant change the emulated spa, and the water slowly heats up to the set temperature.
+
+The unit tests use the same emulator and need Python 3.11+:
+
+```
+python -m unittest discover -s tests -v
+```
+
 ## Task List
 
 ### To do

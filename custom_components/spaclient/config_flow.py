@@ -88,7 +88,7 @@ async def validate_input(hass, data):
     finally:
         await spa.close()
 
-    if not connected:  # To switch to development mode, comment out these two lines
+    if not connected:
         raise CannotConnect
 
 
