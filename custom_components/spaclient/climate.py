@@ -2,12 +2,10 @@
 # Import the device class from the component that you want to support
 from . import SpaClientDevice
 from .const import _LOGGER, DOMAIN, ICONS, SPA
-from datetime import timedelta
 import math
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACAction, HVACMode
 from homeassistant.const import ATTR_TEMPERATURE, PRECISION_HALVES, PRECISION_WHOLE, UnitOfTemperature
 
-SCAN_INTERVAL = timedelta(seconds=1)
 
 SUPPORT_HVAC = [HVACMode.HEAT, HVACMode.OFF]
 

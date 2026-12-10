@@ -20,7 +20,6 @@
         "step": {
             "init": {
                 "data": {
-                    "scan_interval": "Entities polling rate (seconds)",
                     "sync_time": "Keep your Balboa BP controller's time synchronized with Home Assistant"
                 }
             }
