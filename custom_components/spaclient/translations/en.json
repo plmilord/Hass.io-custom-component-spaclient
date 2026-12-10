@@ -25,5 +25,67 @@
                 }
             }
         }
+    },
+    "entity": {
+        "binary_sensor": {
+            "circulation_pump": {
+                "name": "Circulation pump"
+            },
+            "filter_cycle_status": {
+                "name": "Filter cycle {number} status"
+            }
+        },
+        "climate": {
+            "thermostat": {
+                "name": "Thermostat"
+            }
+        },
+        "light": {
+            "light": {
+                "name": "Light {number}"
+            }
+        },
+        "sensor": {
+            "last_known_fault": {
+                "name": "Last known fault"
+            }
+        },
+        "switch": {
+            "auxiliary": {
+                "name": "Auxiliary {number}"
+            },
+            "blower": {
+                "name": "Blower"
+            },
+            "mister": {
+                "name": "Mister"
+            },
+            "pump": {
+                "name": "Pump {number}"
+            },
+            "filter_cycle_2": {
+                "name": "Filter cycle 2"
+            },
+            "heat_mode": {
+                "name": "Heat mode"
+            },
+            "hold_mode": {
+                "name": "Hold mode"
+            },
+            "standby_mode": {
+                "name": "Standby mode"
+            },
+            "temperature_range": {
+                "name": "Temperature range"
+            }
+        },
+        "time": {
+            "filter_cycle_begins": {
+                "name": "Filter cycle {number} begins"
+            },
+            "filter_cycle_runs": {
+                "name": "Filter cycle {number} runs"
+            }
+        }
     }
 }

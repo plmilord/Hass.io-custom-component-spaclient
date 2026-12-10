@@ -1,16 +1,16 @@
 {
     "config": {
         "abort": {
-            "already_configured": "Le p\u00e9riph\u00e9rique est d\u00e9j\u00e0 configur\u00e9"
+            "already_configured": "Le périphérique est déjà configuré"
         },
         "error": {
-            "cannot_connect": "Impossible de se connecter, veuillez r\u00e9essayer",
+            "cannot_connect": "Impossible de se connecter, veuillez réessayer",
             "unknown": "Erreur inattendue"
         },
         "step": {
             "user": {
                 "data": {
-                    "host": "Nom de l'h\u00f4te ou adresse IP",
+                    "host": "Nom de l'hôte ou adresse IP",
                     "name": "Nom"
                 }
             }
@@ -20,9 +20,71 @@
         "step": {
             "init": {
                 "data": {
-                    "scan_interval": "Fr\u00e9quence rafra\u00eechissement des entit\u00e9s (secondes)",
-                    "sync_time": "Gardez l'heure de votre contr\u00f4leur Balboa BP synchronis\u00e9e avec Home Assistant"
+                    "scan_interval": "Fréquence rafraîchissement des entités (secondes)",
+                    "sync_time": "Gardez l'heure de votre contrôleur Balboa BP synchronisée avec Home Assistant"
                 }
+            }
+        }
+    },
+    "entity": {
+        "binary_sensor": {
+            "circulation_pump": {
+                "name": "Pompe de circulation"
+            },
+            "filter_cycle_status": {
+                "name": "État du cycle de filtration {number}"
+            }
+        },
+        "climate": {
+            "thermostat": {
+                "name": "Thermostat"
+            }
+        },
+        "light": {
+            "light": {
+                "name": "Lumière {number}"
+            }
+        },
+        "sensor": {
+            "last_known_fault": {
+                "name": "Dernier défaut connu"
+            }
+        },
+        "switch": {
+            "auxiliary": {
+                "name": "Auxiliaire {number}"
+            },
+            "blower": {
+                "name": "Souffleur"
+            },
+            "mister": {
+                "name": "Brumisateur"
+            },
+            "pump": {
+                "name": "Pompe {number}"
+            },
+            "filter_cycle_2": {
+                "name": "Cycle de filtration 2"
+            },
+            "heat_mode": {
+                "name": "Mode de chauffage"
+            },
+            "hold_mode": {
+                "name": "Mode suspension"
+            },
+            "standby_mode": {
+                "name": "Mode veille"
+            },
+            "temperature_range": {
+                "name": "Plage de température"
+            }
+        },
+        "time": {
+            "filter_cycle_begins": {
+                "name": "Début du cycle de filtration {number}"
+            },
+            "filter_cycle_runs": {
+                "name": "Durée du cycle de filtration {number}"
             }
         }
     }

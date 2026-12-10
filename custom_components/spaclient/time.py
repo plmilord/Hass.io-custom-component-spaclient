@@ -27,6 +27,8 @@ class FilterCycle(SpaClientDevice, TimeEntity):
     def __init__(self, cycle_times, filter_num, spaclient, config_entry):
         """Initialize the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = f"filter_cycle_{cycle_times.lower()}"
+        self._attr_translation_placeholders = {"number": str(filter_num)}
         self._cycle_times = cycle_times
         self._filter_num = filter_num
         self._spaclient = spaclient
@@ -38,14 +40,6 @@ class FilterCycle(SpaClientDevice, TimeEntity):
             return f"{self._spaclient.get_macaddr().replace(':', '')}#filter_cycle_{str(self._filter_num)}_begins"
         if self._cycle_times == 'Runs':
             return f"{self._spaclient.get_macaddr().replace(':', '')}#filter_cycle_{str(self._filter_num)}_runs"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        if self._cycle_times == 'Begins':
-            return 'Filter Cycle ' + str(self._filter_num) + ' Begins'
-        if self._cycle_times == 'Runs':
-            return 'Filter Cycle ' + str(self._filter_num) + ' Runs'
 
     @property
     def native_value(self) -> time | None:

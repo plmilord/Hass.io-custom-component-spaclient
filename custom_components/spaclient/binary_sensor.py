@@ -31,6 +31,7 @@ class CircPump(SpaClientDevice, BinarySensorEntity):
     def __init__(self, spaclient, config_entry):
         """Initialize the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "circulation_pump"
         self._spaclient = spaclient
         self._sensor_type = None
         self._icon = ICONS.get('Circulation Pump')
@@ -44,11 +45,6 @@ class CircPump(SpaClientDevice, BinarySensorEntity):
     def device_class(self):
         """Return the class of this binary sensor."""
         return self._sensor_type
-
-    @property
-    def name(self):
-        """Return the name of the binary sensor."""
-        return 'Circulation Pump'
 
     @property
     def icon(self):
@@ -72,6 +68,8 @@ class FilterCycle(SpaClientDevice, BinarySensorEntity):
     def __init__(self, filter_num, spaclient, config_entry):
         """Initialize the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "filter_cycle_status"
+        self._attr_translation_placeholders = {"number": str(filter_num)}
         self._filter_num = filter_num
         self._spaclient = spaclient
         self._sensor_type = None
@@ -86,11 +84,6 @@ class FilterCycle(SpaClientDevice, BinarySensorEntity):
     def device_class(self):
         """Return the class of this binary sensor."""
         return self._sensor_type
-
-    @property
-    def name(self):
-        """Return the name of the binary sensor."""
-        return 'Filter Cycle ' + str(self._filter_num) + ' Status'
 
     @property
     def extra_state_attributes(self):

@@ -25,6 +25,7 @@ class SpaFaultLog(SpaClientDevice, SensorEntity):
     def __init__(self, spaclient, config_entry):
         """Initialize the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "last_known_fault"
         self._spaclient = spaclient
         self._sensor_type = None
         self._icon = ICONS.get('Fault Log')
@@ -38,11 +39,6 @@ class SpaFaultLog(SpaClientDevice, SensorEntity):
     def device_class(self):
         """Return the class of this sensor."""
         return self._sensor_type
-
-    @property
-    def name(self):
-        """Return the name of the sensor."""
-        return 'Last Known Fault'
 
     @property
     def icon(self):

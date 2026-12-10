@@ -45,6 +45,8 @@ class SpaAux(SpaClientDevice, SwitchEntity):
     def __init__(self, aux_num, spaclient, config_entry):
         """Initialise the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "auxiliary"
+        self._attr_translation_placeholders = {"number": str(aux_num)}
         self._spaclient = spaclient
         self._aux_num = aux_num
         self._icon = ICONS.get('Auxiliary ' + str(self._aux_num))
@@ -53,11 +55,6 @@ class SpaAux(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#auxiliary_{str(self._aux_num)}"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Auxiliary ' + str(self._aux_num)
 
     @property
     def icon(self):
@@ -89,6 +86,7 @@ class Blower(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "blower"
         self._spaclient = spaclient
         self._icon = ICONS.get('Blower')
 
@@ -96,11 +94,6 @@ class Blower(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#blower"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Blower'
 
     @property
     def icon(self):
@@ -139,6 +132,7 @@ class Mister(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "mister"
         self._spaclient = spaclient
         self._icon = ICONS.get('Mister')
 
@@ -146,11 +140,6 @@ class Mister(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#mister"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Mister'
 
     @property
     def icon(self):
@@ -182,6 +171,8 @@ class SpaPump(SpaClientDevice, SwitchEntity):
     def __init__(self, pump_num, spaclient, config_entry):
         """Initialise the device."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "pump"
+        self._attr_translation_placeholders = {"number": str(pump_num)}
         self._spaclient = spaclient
         self._pump_num = pump_num
         self._icon = ICONS.get('Pump ' + str(self._pump_num))
@@ -190,11 +181,6 @@ class SpaPump(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#pump_{str(self._pump_num)}"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Pump ' + str(self._pump_num)
 
     @property
     def icon(self):
@@ -239,6 +225,7 @@ class EnableFilterCycle2(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "filter_cycle_2"
         self._spaclient = spaclient
         self._icon = ICONS.get('Filter Cycle')
 
@@ -246,11 +233,6 @@ class EnableFilterCycle2(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#enable_filter_cycle_2"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Filter Cycle 2'
 
     @property
     def icon(self):
@@ -282,6 +264,7 @@ class HeatMode(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "heat_mode"
         self._spaclient = spaclient
         self._icon = ICONS.get('Heat Mode')
 
@@ -289,11 +272,6 @@ class HeatMode(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#heat_mode"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Heat Mode'
 
     @property
     def icon(self):
@@ -332,6 +310,7 @@ class HoldMode(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "hold_mode"
         self._spaclient = spaclient
         self._icon = ICONS.get('Hold Mode')
 
@@ -339,11 +318,6 @@ class HoldMode(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#hold_mode"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Hold Mode'
 
     @property
     def icon(self):
@@ -382,6 +356,7 @@ class StandbyMode(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "standby_mode"
         self._spaclient = spaclient
         self._icon = ICONS.get('Standby Mode')
 
@@ -389,11 +364,6 @@ class StandbyMode(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#standby_mode"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Standby Mode'
 
     @property
     def icon(self):
@@ -425,6 +395,7 @@ class TempRange(SpaClientDevice, SwitchEntity):
     def __init__(self, spaclient, config_entry):
         """Initialise the switch."""
         super().__init__(spaclient, config_entry)
+        self._attr_translation_key = "temperature_range"
         self._spaclient = spaclient
         self._icon = ICONS.get('Temperature Range')
 
@@ -432,11 +403,6 @@ class TempRange(SpaClientDevice, SwitchEntity):
     def unique_id(self) -> str:
         """Return a unique ID."""
         return f"{self._spaclient.get_macaddr().replace(':', '')}#temperature_range"
-
-    @property
-    def name(self):
-        """Return the name of the device."""
-        return 'Temperature Range'
 
     @property
     def icon(self):
