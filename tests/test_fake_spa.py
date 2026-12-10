@@ -423,6 +423,71 @@ class BackgroundTaskTests(FakeSpaTests):
         self.assertFalse(keep_alive.done())
 
 
+class StatusDecodingTests(unittest.TestCase):
+    """Status bytes as documented by the protocol wiki, pybalboa and bwa, not by our own emulator."""
+
+    def parse(self, **values):
+        payload = bytearray(27)
+        payload[2], payload[20] = 100, 100
+        for index, value in values.items():
+            payload[int(index[1:])] = value
+        spa = spa_module.spaclient("127.0.0.1")
+        spa.parse_status_update(payload)
+        return spa
+
+    def test_light_2_is_bits_2_and_3(self):
+        spa = self.parse(b14=0x0C)
+        self.assertEqual((spa.get_light(1), spa.get_light(2)), (False, True))
+        spa = self.parse(b14=0x03)
+        self.assertEqual((spa.get_light(1), spa.get_light(2)), (True, False))
+
+    def test_pump_6_is_bits_2_and_3(self):
+        spa = self.parse(b12=0x08)
+        self.assertEqual((spa.get_pump(5), spa.get_pump(6)), ("Off", "High"))
+        spa = self.parse(b12=0x01)
+        self.assertEqual((spa.get_pump(5), spa.get_pump(6)), ("Low", "Off"))
+
+    def test_heat_mode_values(self):
+        self.assertEqual(self.parse(b5=0).get_heat_mode(), "Ready")
+        self.assertEqual(self.parse(b5=1).get_heat_mode(), "Rest")
+        self.assertEqual(self.parse(b5=2).get_heat_mode(), "Ready in Rest")
+        # The wiki documents 3 for Ready in Rest; other bits must not break decoding
+        self.assertEqual(self.parse(b5=3).get_heat_mode(), "Ready in Rest")
+        self.assertEqual(self.parse(b5=0x81).get_heat_mode(), "Rest")
+
+
+class HeatModeSwitchTests(FakeSpaTests):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+        self.switch = switch_platform.HeatMode(self.spa, None)
+
+    async def ready_in_rest(self):
+        self.fake.heat_mode = 2
+        await self.wait_until(lambda: self.spa.get_heat_mode() == "Ready in Rest")
+
+    async def test_turn_on_from_ready_in_rest_goes_to_ready(self):
+        await self.ready_in_rest()
+        await self.switch.async_turn_on()
+        await self.wait_until(lambda: self.fake.heat_mode == 0)
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.fake.heat_mode, 0)
+        await self.wait_until(lambda: self.spa.get_heat_mode() == "Ready")
+
+    async def test_turn_off_from_ready_in_rest_goes_to_rest(self):
+        await self.ready_in_rest()
+        await self.switch.async_turn_off()
+        await self.wait_until(lambda: self.fake.heat_mode == 1)
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.fake.heat_mode, 1)
+
+    async def test_turn_off_and_on_from_ready(self):
+        await self.switch.async_turn_off()
+        await self.wait_until(lambda: self.spa.get_heat_mode() == "Rest")
+        await self.switch.async_turn_on()
+        await self.wait_until(lambda: self.spa.get_heat_mode() == "Ready")
+
+
 def home_assistant(unit):
     return types.SimpleNamespace(config=types.SimpleNamespace(units=types.SimpleNamespace(temperature_unit=unit)))
 
@@ -435,6 +500,16 @@ class ThermostatTests(FakeSpaTests):
         await self.set_up_like_home_assistant()
         self.thermostat = climate_platform.SpaThermostat(self.spa, None)
         self.thermostat.hass = home_assistant("C")
+
+    async def test_heat_waiting_is_idle(self):
+        self.fake.set_temp = self.fake.current_temp
+        self.fake.heat_waiting = True
+        await self.wait_until(lambda: self.spa.get_heating() == 2)
+        self.assertEqual(self.thermostat.hvac_action, "idle")
+        self.fake.heat_waiting = False
+        self.fake.set_temp = self.fake.current_temp + 4
+        await self.wait_until(lambda: self.spa.get_heating() == 1)
+        self.assertEqual(self.thermostat.hvac_action, "heating")
 
     async def test_native_values_in_fahrenheit(self):
         thermostat = self.thermostat

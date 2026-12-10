@@ -162,7 +162,8 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
     @property
     def hvac_action(self):
         """Return whether the heater is running right now."""
-        if self._spaclient.get_heating():
+        # 0 = Off, 1 = Heating, 2 = Heat waiting (not heating yet)
+        if self._spaclient.get_heating() == 1:
             return HVACAction.HEATING
         return HVACAction.IDLE
 
