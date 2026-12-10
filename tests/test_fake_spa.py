@@ -248,6 +248,19 @@ class TwoSpeedPumpTests(PumpSwitchTests, FakeSpaTests):
         self.assertEqual(self.spa.get_pump(1), "Low")
         self.assertTrue(self.pump.is_on)
 
+    async def test_switch_off_at_low_speed_moves_to_high(self):
+        # Intended: the switch is also how the speed is changed
+        self.fake.pumps[0] = 1
+        await self.wait_for_pump_status(1)
+        await self.pump.async_turn_off()
+        await self.wait_until(lambda: self.fake.pumps[0] == 2)
+        await self.wait_for_pump_status(2)
+        self.assertTrue(self.pump.is_on)
+        await self.pump.async_turn_off()
+        await self.wait_until(lambda: self.fake.pumps[0] == 0)
+        await self.wait_for_pump_status(0)
+        self.assertFalse(self.pump.is_on)
+
 
 class SingleSpeedPumpTests(PumpSwitchTests, FakeSpaTests):
     pump_speeds = 1
