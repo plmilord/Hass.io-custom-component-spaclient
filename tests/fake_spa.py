@@ -119,6 +119,7 @@ class FakeSpa:
         self.mister = False
         self.aux = [False, False]
         self.filter_cycles = [20, 0, 2, 0, 0x80 | 8, 0, 1, 0]  # 20:00 2h; 08:00 1h, enabled
+        self.fault_log = (3, 16)  # number of entries, message code of the last one (16: water flow is low)
         self.writers = set()
         self._ticks = 0
         # Spa time, in seconds, and the deadlines of its timers
@@ -207,7 +208,8 @@ class FakeSpa:
             return frame(PREFERENCES, body)
         if payload[0] == 0x20:
             set_temp = 76 if self.celsius else 100
-            return frame(FAULT_LOG, [3, 0, 16, 2, 10, 30, 0, set_temp, set_temp, set_temp])
+            entries, code = self.fault_log
+            return frame(FAULT_LOG, [entries, max(entries - 1, 0), code, 2, 10, 30, 0, set_temp, set_temp, set_temp])
         if payload[0] == 0x80:
             return frame(GFCI_TEST, [1])
         return None

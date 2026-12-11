@@ -6,7 +6,6 @@ No Home Assistant instance or spa is needed.
 import asyncio
 from datetime import time
 import importlib.util
-import logging
 from pathlib import Path
 import sys
 import types
@@ -40,9 +39,12 @@ def load_platform(platform, package_name, ha_modules):
             self._spaclient = spaclient
 
     package.SpaClientDevice = SpaClientDevice
-    const = types.ModuleType(package_name + ".const")
-    const._LOGGER = logging.getLogger("spaclient_platform_test")
-    const.DOMAIN, const.ICONS, const.SPA = "spaclient", {}, "spa"
+    # The real constants: const.py only needs the standard library
+    const_spec = importlib.util.spec_from_file_location(
+        package_name + ".const", Path(spa_module.__file__).parent / "const.py"
+    )
+    const = importlib.util.module_from_spec(const_spec)
+    const_spec.loader.exec_module(const)
     sys.modules.update({package_name: package, package_name + ".const": const})
     sys.modules.setdefault("homeassistant.components", types.ModuleType("homeassistant.components"))
     ha_const = sys.modules["homeassistant.const"]
@@ -74,7 +76,14 @@ def load_climate_platform(native_api):
     return load_platform("climate", name, {"homeassistant.components.climate": climate})
 
 
+def load_sensor_platform():
+    sensor = types.ModuleType("homeassistant.components.sensor")
+    sensor.SensorEntity = object
+    return load_platform("sensor", "spa_sensor_package", {"homeassistant.components.sensor": sensor})
+
+
 switch_platform = load_switch_platform()
+sensor_platform = load_sensor_platform()
 climate_platform = load_climate_platform(native_api=True)
 legacy_climate_platform = load_climate_platform(native_api=False)
 
@@ -405,6 +414,25 @@ class FilterCycleStepTests(FakeSpaTests):
     async def test_cycle_2_keeps_its_enable_bit(self):
         cycle = await self.sent(self.spa.set_filter_cycle_begins_time, 2, (9, 10))
         self.assertEqual(cycle[:2], [0x80 | 9, 15])
+
+
+class LastKnownFaultTests(FakeSpaTests):
+    async def fault(self, entries, code):
+        self.fake.fault_log = (entries, code)
+        await self.set_up_like_home_assistant()
+        return sensor_platform.SpaFaultLog(self.spa, None).native_value
+
+    async def test_known_code(self):
+        self.assertEqual(await self.fault(3, 26), "Sensors are out of sync -- Call for service")
+
+    async def test_suction_blockage(self):
+        self.assertEqual(await self.fault(1, 33), "Safety trip - Pump suction blockage")
+
+    async def test_unknown_code_is_shown(self):
+        self.assertEqual(await self.fault(1, 99), "Unknown fault (code 99)")
+
+    async def test_empty_fault_log(self):
+        self.assertIsNone(await self.fault(0, 0))
 
 
 class StandbySwitchTests(FakeSpaTests):

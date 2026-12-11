@@ -705,6 +705,9 @@ class spaclient:
     def get_fault_log_msg_code(self):
         return self.fault_log_msg_code
 
+    def get_fault_log_total_entries(self):
+        return self.fault_log_total_entries
+
     def get_filter_begins(self, filter_num):
         if filter_num == 1:
             return "%02d:%02d" % (self.filter_1_begins_hour, self.filter_1_begins_minute)
