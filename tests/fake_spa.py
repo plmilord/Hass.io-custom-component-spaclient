@@ -9,7 +9,7 @@ Commands change the emulated state, and the water slowly heats up to the set
 temperature. A spa has either two-speed pumps (each toggle: Off -> Low -> High
 -> Off) or single-speed pumps (Off <-> High), never a mix of both.
 
-The pumps follow the Balboa BP rules (TP600/TP400 user guide, and a real spa):
+The pumps follow the Balboa BP rules (TP600/TP400 and TP800/TP900 user guides):
 
 - With two-speed pumps, pump 1 Low is the heater pump. It runs on its own while
   the spa heats, during filter cycles, while polling the water temperature in
@@ -18,8 +18,8 @@ The pumps follow the Balboa BP rules (TP600/TP400 user guide, and a real spa):
   button only switches High on and off. It stops a few moments after the last
   reason to run, unless it was started by hand.
 - With single-speed pumps, the circulation pump does that job instead.
-- Pumps started by hand stop after 20 minutes. Touching a pump again restarts
-  those 20 minutes.
+- Pumps started by hand stop after 30 minutes at Low and 15 minutes at High.
+  Touching a pump again restarts these time-outs.
 - In Rest, starting pump 1 enters Ready in Rest: the spa heats until the set
   temperature is reached or for 1 hour, then goes back to Rest. In Rest, the spa
   only heats during filter cycles.
@@ -92,7 +92,10 @@ class FakeSpa:
     """State of the emulated spa and the module's protocol."""
 
     # Timers of the spa, in seconds of spa time (see time_scale)
-    MANUAL_TIMEOUT = 20 * 60  # pumps started by hand
+    # Pumps started by hand time out (TP600/TP800 user guides): Low after 30 minutes,
+    # High after 15. A single-speed pump is reported as High.
+    LOW_TIMEOUT = 30 * 60
+    HIGH_TIMEOUT = 15 * 60
     PUMP_1_RUN_ON = 10  # pump 1 Low keeps running a few moments after the last reason to run
     POLL_INTERVAL = 30 * 60  # Ready mode checks the water temperature...
     POLL_DURATION = 60  # ...by running the heater pump this long
@@ -123,7 +126,7 @@ class FakeSpa:
         self._ticks = 0
         # Spa time, in seconds, and the deadlines of its timers
         self.now = 0
-        self.manual_until = None
+        self.manual_until = [None] * 6  # when each pump started by hand times out
         self.run_on_until = None
         self.next_poll = self.POLL_INTERVAL
         self.poll_until = None
@@ -250,7 +253,7 @@ class FakeSpa:
         elif item == 0x1D:
             # Soak: every pump stops (the rules restart pump 1 Low if the heater needs it)
             self.pumps = [0] * 6
-            self.pump_1_manual, self.manual_until, self._pump_1_seen = False, None, 0
+            self.pump_1_manual, self.manual_until, self._pump_1_seen = False, [None] * 6, 0
         else:
             _LOGGER.info("Ignoring unknown toggle item 0x%02x", item)
 
@@ -272,7 +275,8 @@ class FakeSpa:
             if self.heat_mode == 1 and self.pumps[0]:
                 self.heat_mode = 2  # Ready in Rest: someone is using the spa
                 self.ready_in_rest_until = self.now + self.READY_IN_REST_TIMEOUT
-        self.manual_until = None  # touching a pump restarts the 20 minutes
+        # Touching a pump restarts the time-out of every pump started by hand
+        self.manual_until = [None] * 6
 
     # Simulation
 
@@ -313,7 +317,7 @@ class FakeSpa:
             self.hold_mode, self.hold_until = False, None
         if self.hold_mode:
             self.pumps = [0] * 6
-            self.pump_1_manual, self.manual_until, self.run_on_until = False, None, None
+            self.pump_1_manual, self.manual_until, self.run_on_until = False, [None] * 6, None
             self._pump_1_seen = 0
             return
 
@@ -333,19 +337,20 @@ class FakeSpa:
             self.poll_until = self.now + self.POLL_DURATION
             self.next_poll = self.now + self.POLL_INTERVAL
 
-        manual = any(self.pumps[1:]) or self.pump_1_manual or (self.pump_speeds == 1 and self.pumps[0])
-        if not manual:
-            self.manual_until = None
-        elif self.manual_until is None:
-            self.manual_until = self.now + self.MANUAL_TIMEOUT
-        elif self.now >= self.manual_until:
-            # Every pump started by hand times out
-            self.pumps[1:] = [0] * 5
-            if self.pump_speeds == 1 or not self.circulation_needed():
-                self.pumps[0] = 0
-            else:
-                self.pumps[0] = 1
-            self.pump_1_manual, self.manual_until = False, None
+        for pump, speed in enumerate(self.pumps):
+            manual = speed and (pump > 0 or self.pump_1_manual or self.pump_speeds == 1)
+            if not manual:
+                self.manual_until[pump] = None
+            elif self.manual_until[pump] is None:
+                self.manual_until[pump] = self.now + (self.LOW_TIMEOUT if speed == 1 else self.HIGH_TIMEOUT)
+            elif self.now >= self.manual_until[pump]:
+                self.manual_until[pump] = None
+                if pump == 0:
+                    self.pump_1_manual = False
+                    # Pump 1 Low keeps running if the heater or another pump needs it
+                    self.pumps[0] = 1 if self.pump_speeds == 2 and self.circulation_needed() else 0
+                else:
+                    self.pumps[pump] = 0
 
         if self.pump_speeds == 2:
             if self.circulation_needed():
@@ -433,7 +438,7 @@ async def main():
     parser.add_argument("--celsius", action="store_true", help="use Celsius instead of Fahrenheit")
     parser.add_argument("--single-speed", action="store_true", help="single-speed pumps instead of two-speed")
     parser.add_argument(
-        "--time-scale", type=float, default=1, help="speed up the spa's timers, e.g. 60: 20 minutes last 20 seconds"
+        "--time-scale", type=float, default=1, help="speed up the spa's timers, e.g. 60: 15 minutes last 15 seconds"
     )
     parser.add_argument("--verbose", action="store_true", help="log every frame received")
     args = parser.parse_args()
