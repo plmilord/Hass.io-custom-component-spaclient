@@ -69,7 +69,11 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
     @property
     def supported_features(self):
         """Return the list of supported features."""
-        return ClimateEntityFeature.TARGET_TEMPERATURE
+        return (
+            ClimateEntityFeature.TARGET_TEMPERATURE
+            | ClimateEntityFeature.TURN_ON
+            | ClimateEntityFeature.TURN_OFF
+        )
 
     # Temperatures are reported in the spa's own scale (°F, or 0.5 °C steps);
     # Home Assistant converts them to the unit system of the user.
@@ -111,6 +115,14 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
         """Heat = Ready, Off = Rest (the spa then only heats during filter cycles)."""
         if heat_mode := HVAC_MODE_TO_HEAT_MODE.get(hvac_mode):
             self._spaclient.set_heat_mode(heat_mode)
+
+    async def async_turn_on(self):
+        """Turn on = Ready."""
+        await self.async_set_hvac_mode(HVACMode.HEAT)
+
+    async def async_turn_off(self):
+        """Turn off = Rest."""
+        await self.async_set_hvac_mode(HVACMode.OFF)
 
     def _limit(self, fahrenheit):
         """Range limits are always reported by the spa in °F."""
