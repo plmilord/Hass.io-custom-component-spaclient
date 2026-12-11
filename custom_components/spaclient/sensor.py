@@ -46,7 +46,10 @@ class SpaFaultLog(SpaClientDevice, SensorEntity):
     @property
     def native_value(self):
         """Return the state of this sensor."""
-        return FAULT_MSG.get(self._spaclient.get_fault_log_msg_code())
+        if not self._spaclient.get_fault_log_total_entries():
+            return None  # No fault recorded
+        code = self._spaclient.get_fault_log_msg_code()
+        return FAULT_MSG.get(code, f"Unknown fault (code {code})")
 
     @property
     def available(self) -> bool:

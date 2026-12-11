@@ -32,6 +32,7 @@ FAULT_MSG = {
     30: "The heater is too hot",
     31: "Sensor A Fault",
     32: "Sensor B Fault",
+    33: "Safety trip - Pump suction blockage",
     34: "A pump may be stuck on",
     35: "Hot fault",
     36: "The GFCI test failed",
