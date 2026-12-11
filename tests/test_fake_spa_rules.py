@@ -1,4 +1,4 @@
-"""The emulator's pump rules, as on a real Balboa BP spa (TP600/TP400 user guide)."""
+"""The emulator's pump rules, as on a real Balboa BP spa (TP600/TP400 and TP800/TP900 user guides)."""
 
 import unittest
 
@@ -68,40 +68,74 @@ class TwoSpeedPumpRules(SpaRules):
         self.wait(self.spa.PUMP_1_RUN_ON + 1)
         self.assertEqual(self.spa.pumps[0], 0)
 
-    def test_pump_1_high_started_by_hand_keeps_its_20_minutes(self):
+    def test_timeouts_follow_the_user_guides(self):
+        self.assertEqual((self.spa.LOW_TIMEOUT, self.spa.HIGH_TIMEOUT), (30 * 60, 15 * 60))
+
+    def test_pump_1_high_started_by_hand_stops_after_15_minutes(self):
         self.press(PUMP_2)
         self.press(PUMP_1)  # automatic Low -> High
         self.assertEqual(self.spa.pumps[0], 2)
         self.press(PUMP_2, times=2)
         self.wait(self.spa.PUMP_1_RUN_ON + 1)
         self.assertEqual(self.spa.pumps[0], 2)
-        self.wait(self.spa.MANUAL_TIMEOUT)
+        self.wait(self.spa.HIGH_TIMEOUT)
         self.assertEqual(self.spa.pumps[0], 0)
 
-    def test_pumps_started_by_hand_stop_after_20_minutes(self):
+    def test_pump_1_high_returns_to_low_during_a_filter_cycle(self):
+        self.spa.clock = lambda: 20 * 60 + 30  # 20:30, in filter cycle 1
+        self.wait(1)
+        self.press(PUMP_1)  # automatic Low -> High
+        self.wait(self.spa.HIGH_TIMEOUT + 1)
+        self.assertEqual(self.spa.pumps[0], 1, "the filter cycle still needs pump 1 Low")
+
+    def test_pump_1_low_started_by_hand_stops_after_30_minutes(self):
+        self.press(PUMP_1)
+        self.wait(self.spa.LOW_TIMEOUT - 5)
+        self.assertEqual(self.spa.pumps[0], 1)
+        self.wait(10)
+        self.assertEqual(self.spa.pumps[0], 0)
+
+    def test_low_speed_stops_after_30_minutes(self):
         self.press(PUMP_2)
-        self.wait(self.spa.MANUAL_TIMEOUT - 5)
+        self.wait(self.spa.LOW_TIMEOUT - 5)
         self.assertEqual(self.spa.pumps[1], 1)
         self.wait(10)
         self.assertEqual(self.spa.pumps[1], 0)
         self.wait(self.spa.PUMP_1_RUN_ON + 1)
         self.assertEqual(self.spa.pumps[0], 0)
 
-    def test_touching_a_pump_restarts_the_20_minutes(self):
-        self.press(PUMP_2)
-        self.wait(15 * 60)
-        self.press(PUMP_3)
-        self.wait(15 * 60)
-        self.assertEqual(self.spa.pumps[1:3], [1, 1], "15 + 15 minutes: still running")
-        self.wait(5 * 60 + 5)
+    def test_high_speed_stops_after_15_minutes(self):
+        self.press(PUMP_2, times=2)
+        self.wait(self.spa.HIGH_TIMEOUT - 5)
+        self.assertEqual(self.spa.pumps[1], 2)
+        self.wait(10)
+        self.assertEqual(self.spa.pumps[1], 0)
+
+    def test_each_pump_times_out_at_its_own_speed(self):
+        self.press(PUMP_2)  # Low: 30 minutes
+        self.press(PUMP_3, times=2)  # High: 15 minutes
+        self.wait(self.spa.HIGH_TIMEOUT + 5)
+        self.assertEqual(self.spa.pumps[1:3], [1, 0])
+        self.wait(self.spa.LOW_TIMEOUT - self.spa.HIGH_TIMEOUT)
         self.assertEqual(self.spa.pumps[1:3], [0, 0])
 
-    def test_raising_the_speed_restarts_the_20_minutes(self):
+    def test_touching_a_pump_restarts_the_time_out(self):
         self.press(PUMP_2)
-        self.wait(15 * 60)
-        self.press(PUMP_2)  # Low -> High
-        self.wait(15 * 60)
+        self.wait(20 * 60)
+        self.press(PUMP_3)
+        self.wait(20 * 60)
+        self.assertEqual(self.spa.pumps[1:3], [1, 1], "20 + 20 minutes: still running")
+        self.wait(10 * 60 + 5)
+        self.assertEqual(self.spa.pumps[1:3], [0, 0])
+
+    def test_raising_the_speed_restarts_the_time_out(self):
+        self.press(PUMP_2)
+        self.wait(20 * 60)
+        self.press(PUMP_2)  # Low -> High: 15 more minutes
+        self.wait(self.spa.HIGH_TIMEOUT - 5)
         self.assertEqual(self.spa.pumps[1], 2)
+        self.wait(10)
+        self.assertEqual(self.spa.pumps[1], 0)
 
     def test_ready_mode_polls_with_pump_1_low(self):
         self.spa.next_poll = self.spa.now + 5
@@ -159,7 +193,7 @@ class TwoSpeedPumpRules(SpaRules):
         self.press(PUMP_1)  # automatic Low -> High
         self.press(SOAK)
         self.assertEqual(self.spa.pumps, [0] * 6)
-        self.wait(self.spa.MANUAL_TIMEOUT)
+        self.wait(self.spa.HIGH_TIMEOUT)
         self.assertEqual(self.spa.pumps, [0] * 6)
 
     def test_soak_keeps_the_heater_pump_when_heating(self):
@@ -171,7 +205,7 @@ class TwoSpeedPumpRules(SpaRules):
     def test_time_scale_speeds_up_the_timers(self):
         self.spa.time_scale = 60
         self.press(PUMP_2)
-        self.wait(self.spa.MANUAL_TIMEOUT / 60 + 1)
+        self.wait(self.spa.LOW_TIMEOUT / 60 + 1)
         self.assertEqual(self.spa.pumps[1], 0)
 
 
@@ -193,10 +227,13 @@ class SingleSpeedPumpRules(SpaRules):
         self.press(PUMP_2)
         self.assertTrue(self.circulation_bit())
 
-    def test_pumps_started_by_hand_stop_after_20_minutes(self):
-        self.press(PUMP_1)
-        self.wait(self.spa.MANUAL_TIMEOUT + 1)
-        self.assertEqual(self.spa.pumps[0], 0)
+    def test_pumps_started_by_hand_stop_after_15_minutes(self):
+        # A single-speed pump is reported as High
+        self.press(PUMP_2)
+        self.wait(self.spa.HIGH_TIMEOUT - 5)
+        self.assertEqual(self.spa.pumps[1], 2)
+        self.wait(10)
+        self.assertEqual(self.spa.pumps[1], 0)
 
 
 if __name__ == "__main__":
