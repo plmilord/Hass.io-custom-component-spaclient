@@ -56,7 +56,6 @@ class spaclient:
         self.aux1 = "Off"
         self.aux2 = "Off"
         self.set_temp = 0
-        self.standby_mode = 0
 
         """ Information variables """
         self.info_model_name = "Unknown"
@@ -666,7 +665,6 @@ class spaclient:
         self.aux1 = "Off" if (byte_array[15] & 0x08) == 0 else "On"
         self.aux2 = "Off" if (byte_array[15] & 0x10) == 0 else "On"
         self.set_temp = byte_array[20]
-        self.standby_mode = 1 if (byte_array[22] & 0x01) == 1 else 0
 
 
     def get_aux(self, aux_num):
@@ -859,8 +857,6 @@ class spaclient:
     def get_ssid(self):
         return self.info_ssid
 
-    def get_standby_mode(self):
-        return self.standby_mode
 
     def get_temp_range(self):
         return self.temp_range
@@ -1067,11 +1063,9 @@ class spaclient:
         if pump_num == 6:
             self.pump6 = value
 
-    def set_standby_mode(self, value):
-        if self.standby_mode == value:
-            return
+    def stop_pumps(self):
+        """Turn every pump off at once (the spa's Soak function)."""
         self.send_toggle_message(0x1d)
-        self.standby_mode = value
 
     def set_temp_range(self, value):
         if self.temp_range == value:

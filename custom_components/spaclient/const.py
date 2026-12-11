@@ -9,6 +9,7 @@ SPA = "spa"
 
 SPACLIENT_COMPONENTS = [
     "binary_sensor",
+    "button",
     "climate",
     "light",
     "sensor",
@@ -56,6 +57,6 @@ ICONS = {
     "Pump 5": "mdi:pump",
     "Pump 6": "mdi:pump",
     "Spa Thermostat": "mdi:hot-tub",
-    "Standby Mode": "mdi:ungroup",
+    "Stop Pumps": "mdi:pump-off",
     "Temperature Range": "mdi:thermometer-lines",
 }

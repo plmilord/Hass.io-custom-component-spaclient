@@ -112,7 +112,6 @@ class FakeSpa:
         self.heat_waiting = False  # Heating requested but not started yet
         self.temp_range = 1  # 0 = Low, 1 = High
         self.hold_mode = False
-        self.standby_mode = False
         self.pumps = [0] * 6  # 0 = Off, 1 = Low, 2 = High
         self.lights = [False, False]
         self.blower = False
@@ -174,7 +173,6 @@ class FakeSpa:
         payload[14] = (0x03 if self.lights[0] else 0) | (0x0C if self.lights[1] else 0)
         payload[15] = int(self.mister) | int(self.aux[0]) << 3 | int(self.aux[1]) << 4
         payload[20] = self.set_temp
-        payload[22] = int(self.standby_mode)
         return payload
 
     def response(self, message_type, payload):
@@ -250,7 +248,9 @@ class FakeSpa:
             self.hold_mode = not self.hold_mode
             self.hold_until = self.now + self.HOLD_TIMEOUT if self.hold_mode else None
         elif item == 0x1D:
-            self.standby_mode = not self.standby_mode
+            # Soak: every pump stops (the rules restart pump 1 Low if the heater needs it)
+            self.pumps = [0] * 6
+            self.pump_1_manual, self.manual_until, self._pump_1_seen = False, None, 0
         else:
             _LOGGER.info("Ignoring unknown toggle item 0x%02x", item)
 
@@ -289,7 +289,7 @@ class FakeSpa:
         return self.poll_until is not None and self.now < self.poll_until
 
     def is_heating(self):
-        if self.standby_mode or self.hold_mode or self.current_temp >= self.set_temp:
+        if self.hold_mode or self.current_temp >= self.set_temp:
             return False
         # Rest only heats during filter cycles
         return self.heat_mode in (0, 2) or self.filter_running()

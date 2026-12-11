@@ -34,6 +34,11 @@
                 "name": "Filtersyklus {number} status"
             }
         },
+        "button": {
+            "stop_pumps": {
+                "name": "Stopp pumpene"
+            }
+        },
         "climate": {
             "thermostat": {
                 "name": "Termostat"
@@ -70,9 +75,6 @@
             },
             "hold_mode": {
                 "name": "Pausemodus"
-            },
-            "standby_mode": {
-                "name": "Standby-modus"
             },
             "temperature_range": {
                 "name": "Temperaturområde"
