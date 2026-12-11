@@ -234,6 +234,9 @@ class PumpSwitchTests:
 
     async def asyncSetUp(self):
         await super().asyncSetUp()
+        # An idle spa: no heating and no filter cycle, so nothing runs pump 1 on its own
+        self.fake.clock = lambda: 600
+        self.fake.set_temp = self.fake.current_temp
         await self.set_up_like_home_assistant()
         self.pump = switch_platform.SpaPump(1, self.spa, None)
 

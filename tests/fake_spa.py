@@ -9,9 +9,28 @@ Commands change the emulated state, and the water slowly heats up to the set
 temperature. A spa has either two-speed pumps (each toggle: Off -> Low -> High
 -> Off) or single-speed pumps (Off <-> High), never a mix of both.
 
+The pumps follow the Balboa BP rules (TP600/TP400 user guide, and a real spa):
+
+- With two-speed pumps, pump 1 Low is the heater pump. It runs on its own while
+  the spa heats, during filter cycles, while polling the water temperature in
+  Ready mode (1 minute every 30 minutes), in Ready in Rest, and while any other
+  pump or the blower runs. It then cannot be turned off from the panel: its
+  button only switches High on and off. It stops a few moments after the last
+  reason to run, unless it was started by hand.
+- With single-speed pumps, the circulation pump does that job instead.
+- Pumps started by hand stop after 20 minutes. Touching a pump again restarts
+  those 20 minutes.
+- In Rest, starting pump 1 enters Ready in Rest: the spa heats until the set
+  temperature is reached or for 1 hour, then goes back to Rest. In Rest, the spa
+  only heats during filter cycles.
+- Hold mode stops every pump for 1 hour.
+
 Usage (Python 3.8+, standard library only):
 
-    python tests/fake_spa.py [--host 0.0.0.0] [--port 4257] [--celsius] [--single-speed]
+    python tests/fake_spa.py [--host 0.0.0.0] [--port 4257] [--celsius] [--single-speed] [--time-scale 60]
+
+--time-scale speeds up the spa's timers (pump timeouts, polling, Hold, Ready in
+Rest): with 60, the 20-minute pump timeout lasts 20 seconds.
 
 Then add the Spa Client integration in Home Assistant with the IP address of
 the computer running the emulator. The unit tests also use this module.
@@ -72,9 +91,18 @@ def frame(message_type, payload):
 class FakeSpa:
     """State of the emulated spa and the module's protocol."""
 
-    def __init__(self, celsius=False, pump_speeds=2):
+    # Timers of the spa, in seconds of spa time (see time_scale)
+    MANUAL_TIMEOUT = 20 * 60  # pumps started by hand
+    PUMP_1_RUN_ON = 10  # pump 1 Low keeps running a few moments after the last reason to run
+    POLL_INTERVAL = 30 * 60  # Ready mode checks the water temperature...
+    POLL_DURATION = 60  # ...by running the heater pump this long
+    READY_IN_REST_TIMEOUT = 60 * 60
+    HOLD_TIMEOUT = 60 * 60
+
+    def __init__(self, celsius=False, pump_speeds=2, time_scale=1):
         self.celsius = celsius
         self.pump_speeds = pump_speeds  # 1 or 2, the same for every pump
+        self.time_scale = time_scale  # spa seconds per real second
         # Temperatures are in °F, or in half degrees Celsius
         self.current_temp = 72 if celsius else 96
         self.set_temp = 76 if celsius else 100
@@ -84,7 +112,6 @@ class FakeSpa:
         self.heat_waiting = False  # Heating requested but not started yet
         self.temp_range = 1  # 0 = Low, 1 = High
         self.hold_mode = False
-        self.hold_remaining = 0
         self.standby_mode = False
         self.pumps = [0] * 6  # 0 = Off, 1 = Low, 2 = High
         self.lights = [False, False]
@@ -94,6 +121,16 @@ class FakeSpa:
         self.filter_cycles = [20, 0, 2, 0, 0x80 | 8, 0, 1, 0]  # 20:00 2h; 08:00 1h, enabled
         self.writers = set()
         self._ticks = 0
+        # Spa time, in seconds, and the deadlines of its timers
+        self.now = 0
+        self.manual_until = None
+        self.run_on_until = None
+        self.next_poll = self.POLL_INTERVAL
+        self.poll_until = None
+        self.ready_in_rest_until = None
+        self.hold_until = None
+        self.pump_1_manual = False  # pump 1 runs because someone started it
+        self._pump_1_seen = 0
 
     # Messages sent by the module
 
@@ -122,13 +159,17 @@ class FakeSpa:
         payload[2] = self.current_temp
         payload[3], payload[4] = divmod(minutes, 60)
         payload[5] = self.heat_mode
-        payload[7] = self.hold_remaining if self.hold_mode else 0
+        payload[7] = self.hold_remaining()
         payload[9] = int(self.celsius) | int(self.clock_24h) << 1 | filter_mode << 2
         heating = 1 if self.is_heating() else 2 if self.heat_waiting else 0
         payload[10] = heating << 4 | self.temp_range << 2
         payload[11] = self.pumps[0] | self.pumps[1] << 2 | self.pumps[2] << 4 | self.pumps[3] << 6
         payload[12] = self.pumps[4] | self.pumps[5] << 2
-        payload[13] = int(self.pumps[0] != 0 or filter_mode != 0) << 1 | (0x03 if self.blower else 0) << 2
+        if self.pump_speeds == 2:
+            circulation = self.pumps[0] != 0 or filter_mode != 0
+        else:
+            circulation = self.circulation_needed()
+        payload[13] = int(circulation) << 1 | (0x03 if self.blower else 0) << 2
         payload[14] = (0x03 if self.lights[0] else 0) | (0x0C if self.lights[1] else 0)
         payload[15] = int(self.mister) | int(self.aux[0]) << 3 | int(self.aux[1]) << 4
         payload[20] = self.set_temp
@@ -176,6 +217,7 @@ class FakeSpa:
     def handle_command(self, message_type, payload):
         if message_type == TOGGLE_ITEM and payload:
             self.toggle(payload[0])
+            self.update()
         elif message_type == SET_TEMPERATURE and payload:
             self.set_temp = payload[0]
         elif message_type == SET_TIME and len(payload) >= 2:
@@ -188,11 +230,7 @@ class FakeSpa:
 
     def toggle(self, item):
         if 0x04 <= item <= 0x09:
-            pump = item - 0x04
-            if self.pump_speeds == 1:
-                self.pumps[pump] = 0 if self.pumps[pump] else 2
-            else:
-                self.pumps[pump] = (self.pumps[pump] + 1) % 3
+            self.toggle_pump(item - 0x04)
         elif item in (0x11, 0x12):
             self.lights[item - 0x11] = not self.lights[item - 0x11]
         elif item == 0x0C:
@@ -208,27 +246,128 @@ class FakeSpa:
             self.heat_mode = 1 if self.heat_mode in (0, 2) else 0
         elif item == 0x3C:
             self.hold_mode = not self.hold_mode
-            self.hold_remaining = 60 if self.hold_mode else 0
+            self.hold_until = self.now + self.HOLD_TIMEOUT if self.hold_mode else None
         elif item == 0x1D:
             self.standby_mode = not self.standby_mode
         else:
             _LOGGER.info("Ignoring unknown toggle item 0x%02x", item)
 
+    def toggle_pump(self, pump):
+        if self.hold_mode:
+            return  # Hold mode disables the pumps
+        if self.pump_speeds == 1:
+            self.pumps[pump] = 0 if self.pumps[pump] else 2
+        elif pump == 0 and self.circulation_needed():
+            # Pump 1 Low runs on its own: the button only switches High on and off
+            self.pumps[0] = 1 if self.pumps[0] == 2 else 2
+            self.pump_1_manual = self.pumps[0] == 2
+        else:
+            self.pumps[pump] = (self.pumps[pump] + 1) % 3
+            if pump == 0:
+                self.pump_1_manual = self.pumps[0] != 0
+        if pump == 0:
+            self._pump_1_seen = self.pumps[0]
+            if self.heat_mode == 1 and self.pumps[0]:
+                self.heat_mode = 2  # Ready in Rest: someone is using the spa
+                self.ready_in_rest_until = self.now + self.READY_IN_REST_TIMEOUT
+        self.manual_until = None  # touching a pump restarts the 20 minutes
+
     # Simulation
 
-    def is_heating(self):
-        return self.heat_mode == 0 and not self.standby_mode and not self.hold_mode and self.current_temp < self.set_temp
+    def hold_remaining(self):
+        """Minutes left in Hold mode."""
+        if not self.hold_mode or self.hold_until is None:
+            return 0
+        return int(max(-(-(self.hold_until - self.now) // 60), 0))  # --time-scale may be a float
 
-    def tick(self):
-        """Advance the simulation by one second."""
+    def filter_running(self):
+        return self.filter_mode(self.clock()) != 0
+
+    def polling(self):
+        return self.poll_until is not None and self.now < self.poll_until
+
+    def is_heating(self):
+        if self.standby_mode or self.hold_mode or self.current_temp >= self.set_temp:
+            return False
+        # Rest only heats during filter cycles
+        return self.heat_mode in (0, 2) or self.filter_running()
+
+    def circulation_needed(self):
+        """True while the heater pump (pump 1 Low, or the circulation pump) must run."""
+        if self.hold_mode:
+            return False
+        return (
+            self.is_heating()
+            or self.filter_running()
+            or self.polling()
+            or self.heat_mode == 2
+            or any(self.pumps[1:])
+            or self.blower
+        )
+
+    def update(self):
+        """Apply the spa's automatic rules at the current spa time."""
+        if self.hold_mode and self.hold_until is not None and self.now >= self.hold_until:
+            self.hold_mode, self.hold_until = False, None
+        if self.hold_mode:
+            self.pumps = [0] * 6
+            self.pump_1_manual, self.manual_until, self.run_on_until = False, None, None
+            self._pump_1_seen = 0
+            return
+
+        if self.pumps[0] != self._pump_1_seen:
+            # Changed from outside the rules, as if pressed at the panel
+            self.pump_1_manual = self.pumps[0] != 0
+
+        if self.heat_mode == 2:
+            if self.ready_in_rest_until is None:
+                self.ready_in_rest_until = self.now + self.READY_IN_REST_TIMEOUT
+            if self.now >= self.ready_in_rest_until or self.current_temp >= self.set_temp:
+                self.heat_mode, self.ready_in_rest_until = 1, None
+        else:
+            self.ready_in_rest_until = None
+
+        if self.heat_mode == 0 and self.now >= self.next_poll:
+            self.poll_until = self.now + self.POLL_DURATION
+            self.next_poll = self.now + self.POLL_INTERVAL
+
+        manual = any(self.pumps[1:]) or self.pump_1_manual or (self.pump_speeds == 1 and self.pumps[0])
+        if not manual:
+            self.manual_until = None
+        elif self.manual_until is None:
+            self.manual_until = self.now + self.MANUAL_TIMEOUT
+        elif self.now >= self.manual_until:
+            # Every pump started by hand times out
+            self.pumps[1:] = [0] * 5
+            if self.pump_speeds == 1 or not self.circulation_needed():
+                self.pumps[0] = 0
+            else:
+                self.pumps[0] = 1
+            self.pump_1_manual, self.manual_until = False, None
+
+        if self.pump_speeds == 2:
+            if self.circulation_needed():
+                self.run_on_until = None
+                if self.pumps[0] == 0:
+                    self.pumps[0] = 1
+            elif self.pumps[0] and not self.pump_1_manual:
+                if self.run_on_until is None:
+                    self.run_on_until = self.now + self.PUMP_1_RUN_ON
+                elif self.now >= self.run_on_until:
+                    self.pumps[0], self.run_on_until = 0, None
+            else:
+                self.run_on_until = None
+        self._pump_1_seen = self.pumps[0]
+
+    def tick(self, seconds=1):
+        """Advance the simulation by one second of real time."""
         self._ticks += 1
+        self.now += seconds * self.time_scale
         if self.is_heating() and self._ticks % 10 == 0:
             self.current_temp += 1
         elif self.current_temp > self.set_temp and self._ticks % 30 == 0:
             self.current_temp -= 1
-        if self.hold_mode and self._ticks % 60 == 0:
-            self.hold_remaining = max(self.hold_remaining - 1, 0)
-            self.hold_mode = self.hold_remaining > 0
+        self.update()
 
     # Network
 
@@ -291,11 +430,14 @@ async def main():
     parser.add_argument("--port", type=int, default=PORT, help="TCP port (default: 4257)")
     parser.add_argument("--celsius", action="store_true", help="use Celsius instead of Fahrenheit")
     parser.add_argument("--single-speed", action="store_true", help="single-speed pumps instead of two-speed")
+    parser.add_argument(
+        "--time-scale", type=float, default=1, help="speed up the spa's timers, e.g. 60: 20 minutes last 20 seconds"
+    )
     parser.add_argument("--verbose", action="store_true", help="log every frame received")
     args = parser.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(asctime)s %(message)s")
 
-    spa = FakeSpa(celsius=args.celsius, pump_speeds=1 if args.single_speed else 2)
+    spa = FakeSpa(celsius=args.celsius, pump_speeds=1 if args.single_speed else 2, time_scale=args.time_scale)
     server = await spa.serve(args.host, args.port)
     _LOGGER.info("Fake spa listening on %s:%s (Ctrl+C to stop)", args.host, args.port)
     try:
