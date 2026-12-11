@@ -69,7 +69,7 @@ def load_climate_platform(native_api):
     """native_api: Home Assistant 2026.11+ (native_* temperature properties)."""
     climate = types.ModuleType("homeassistant.components.climate")
     climate.ClimateEntity = type("ClimateEntity", (), {"native_temperature_unit": None} if native_api else {})
-    climate.ClimateEntityFeature = types.SimpleNamespace(TARGET_TEMPERATURE=1)
+    climate.ClimateEntityFeature = types.SimpleNamespace(TARGET_TEMPERATURE=1, TURN_ON=128, TURN_OFF=256)
     climate.HVACAction = types.SimpleNamespace(HEATING="heating", IDLE="idle", OFF="off")
     climate.HVACMode = types.SimpleNamespace(AUTO="auto", HEAT="heat", OFF="off")
     name = "spa_climate_package" + ("" if native_api else "_legacy")
@@ -597,6 +597,19 @@ class ThermostatTests(FakeSpaTests):
         await self.wait_until(lambda: self.fake.heat_mode == 0)
         await asyncio.sleep(0.3)
         self.assertEqual(self.fake.heat_mode, 0)
+
+    async def test_turn_off_and_on(self):
+        self.assertEqual(self.thermostat.supported_features, 1 | 128 | 256)
+        await self.thermostat.async_turn_off()
+        await self.wait_until(lambda: self.fake.heat_mode == 1)
+        await self.thermostat.async_turn_on()
+        await self.wait_until(lambda: self.fake.heat_mode == 0)
+
+    async def test_turn_on_from_ready_in_rest(self):
+        self.fake.heat_mode = 2
+        await self.wait_until(lambda: self.thermostat.hvac_mode == "auto")
+        await self.thermostat.async_turn_on()
+        await self.wait_until(lambda: self.fake.heat_mode == 0)
 
     async def test_set_hvac_mode_auto_is_ignored(self):
         await self.thermostat.async_set_hvac_mode("auto")
