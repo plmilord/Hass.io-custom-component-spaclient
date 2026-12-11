@@ -369,6 +369,44 @@ class FilterCycleEndTests(unittest.TestCase):
         self.assertEqual(spa.get_filter_ends(2), "09:05")
 
 
+class FilterCycleStepTests(FakeSpaTests):
+    """Filter cycles are sent in the 15-minute steps of the spa's panel (issue #63)."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.set_up_like_home_assistant()
+
+    async def sent(self, set_value, filter_num, value):
+        """Set a filter cycle time and return the 4 bytes of that cycle the spa received."""
+        set_value(filter_num, time(*value))
+        spa = self.spa
+        expected = [
+            spa.filter_1_begins_hour, spa.filter_1_begins_minute, spa.filter_1_runs_hour, spa.filter_1_runs_minute,
+            spa.filter_2_enabled << 7 | spa.filter_2_begins_hour, spa.filter_2_begins_minute,
+            spa.filter_2_runs_hour, spa.filter_2_runs_minute,
+        ]
+        await self.wait_until(lambda: self.fake.filter_cycles == expected)
+        offset = 0 if filter_num == 1 else 4
+        return self.fake.filter_cycles[offset:offset + 4]
+
+    async def test_begins_rounds_to_the_nearest_15_minutes(self):
+        begins = self.spa.set_filter_cycle_begins_time
+        self.assertEqual((await self.sent(begins, 1, (7, 18)))[:2], [7, 15])
+        self.assertEqual((await self.sent(begins, 1, (7, 23)))[:2], [7, 30])
+        self.assertEqual((await self.sent(begins, 1, (23, 53)))[:2], [0, 0])
+        self.assertEqual(self.spa.get_filter_begins(1), "00:00")
+
+    async def test_runs_rounds_and_stays_under_24_hours(self):
+        runs = self.spa.set_filter_cycle_runs_time
+        self.assertEqual((await self.sent(runs, 1, (2, 7)))[2:], [2, 0])
+        self.assertEqual((await self.sent(runs, 1, (2, 8)))[2:], [2, 15])
+        self.assertEqual((await self.sent(runs, 1, (23, 55)))[2:], [23, 45])
+
+    async def test_cycle_2_keeps_its_enable_bit(self):
+        cycle = await self.sent(self.spa.set_filter_cycle_begins_time, 2, (9, 10))
+        self.assertEqual(cycle[:2], [0x80 | 9, 15])
+
+
 class StandbySwitchTests(FakeSpaTests):
     async def asyncSetUp(self):
         await super().asyncSetUp()

@@ -9,6 +9,8 @@ from homeassistant.const import UnitOfTemperature
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 IO_TIMEOUT = 5
+# The spa's panel sets filter cycles in 15-minute steps (TP600/TP400 user guide)
+FILTER_CYCLE_STEP = 15
 REQUEST_TIMEOUT = 15
 
 
@@ -961,22 +963,32 @@ class spaclient:
         else:
             self.send_message(b'\x0a\xbf\x21', bytes([now.hour]) + bytes([now.minute]))
 
+    @staticmethod
+    def round_filter_cycle_time(value):
+        """Round a time to the nearest 15 minutes, in minutes since midnight."""
+        minutes = value.hour * 60 + value.minute
+        return (minutes * 2 + FILTER_CYCLE_STEP) // (FILTER_CYCLE_STEP * 2) * FILTER_CYCLE_STEP
+
     def set_filter_cycle_begins_time(self, filter_num, value):
+        # 23:53 rounds to 24:00, which is midnight
+        hour, minute = divmod(self.round_filter_cycle_time(value) % 1440, 60)
         if filter_num == 1:
-            self.filter_1_begins_hour = value.hour
-            self.filter_1_begins_minute = value.minute
+            self.filter_1_begins_hour = hour
+            self.filter_1_begins_minute = minute
         if filter_num == 2:
-            self.filter_2_begins_hour = value.hour
-            self.filter_2_begins_minute = value.minute
+            self.filter_2_begins_hour = hour
+            self.filter_2_begins_minute = minute
         self.send_filter_cycles_config()
 
     def set_filter_cycle_runs_time(self, filter_num, value):
+        # A duration cannot reach 24 hours: 23:45 is the longest
+        hour, minute = divmod(min(self.round_filter_cycle_time(value), 1440 - FILTER_CYCLE_STEP), 60)
         if filter_num == 1:
-            self.filter_1_runs_hour = value.hour
-            self.filter_1_runs_minute = value.minute
+            self.filter_1_runs_hour = hour
+            self.filter_1_runs_minute = minute
         if filter_num == 2:
-            self.filter_2_runs_hour = value.hour
-            self.filter_2_runs_minute = value.minute
+            self.filter_2_runs_hour = hour
+            self.filter_2_runs_minute = minute
         self.send_filter_cycles_config()
 
     def set_filter2_enabled(self, value):
