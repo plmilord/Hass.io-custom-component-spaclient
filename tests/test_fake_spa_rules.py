@@ -5,6 +5,7 @@ import unittest
 import fake_spa
 
 PUMP_1, PUMP_2, PUMP_3 = 0x04, 0x05, 0x06
+SOAK = 0x1D
 HOLD = 0x3C
 
 
@@ -152,6 +153,20 @@ class TwoSpeedPumpRules(SpaRules):
         self.wait(self.spa.HOLD_TIMEOUT)
         self.assertFalse(self.spa.hold_mode)
         self.assertEqual(self.spa.status_payload()[0], 0x00)
+
+    def test_soak_stops_every_pump(self):
+        self.press(PUMP_2)
+        self.press(PUMP_1)  # automatic Low -> High
+        self.press(SOAK)
+        self.assertEqual(self.spa.pumps, [0] * 6)
+        self.wait(self.spa.MANUAL_TIMEOUT)
+        self.assertEqual(self.spa.pumps, [0] * 6)
+
+    def test_soak_keeps_the_heater_pump_when_heating(self):
+        self.spa.set_temp = self.spa.current_temp + 4
+        self.press(PUMP_2)
+        self.press(SOAK)
+        self.assertEqual(self.spa.pumps, [1, 0, 0, 0, 0, 0])
 
     def test_time_scale_speeds_up_the_timers(self):
         self.spa.time_scale = 60

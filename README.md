@@ -76,7 +76,7 @@ Pump 4 | Switch | ? | Off, Low, High
 Pump 5 | Switch | ? | Off, Low, High
 Pump 6 | Switch | ? | Off, Low, High
 Spa Thermostat | Climate | ✓ | N/A
-Standby Mode | Switch | ✓ | N/A
+Stop Pumps | Button | ? | N/A
 Temperature Range | Switch | ✓ | Low, High
 
 Option | Tested

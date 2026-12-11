@@ -34,6 +34,11 @@
                 "name": "État du cycle de filtration {number}"
             }
         },
+        "button": {
+            "stop_pumps": {
+                "name": "Arrêter les pompes"
+            }
+        },
         "climate": {
             "thermostat": {
                 "name": "Thermostat"
@@ -70,9 +75,6 @@
             },
             "hold_mode": {
                 "name": "Mode suspension"
-            },
-            "standby_mode": {
-                "name": "Mode veille"
             },
             "temperature_range": {
                 "name": "Plage de température"

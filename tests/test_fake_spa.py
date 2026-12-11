@@ -82,7 +82,14 @@ def load_sensor_platform():
     return load_platform("sensor", "spa_sensor_package", {"homeassistant.components.sensor": sensor})
 
 
+def load_button_platform():
+    button = types.ModuleType("homeassistant.components.button")
+    button.ButtonEntity = object
+    return load_platform("button", "spa_button_package", {"homeassistant.components.button": button})
+
+
 switch_platform = load_switch_platform()
+button_platform = load_button_platform()
 sensor_platform = load_sensor_platform()
 climate_platform = load_climate_platform(native_api=True)
 legacy_climate_platform = load_climate_platform(native_api=False)
@@ -435,27 +442,27 @@ class LastKnownFaultTests(FakeSpaTests):
         self.assertIsNone(await self.fault(0, 0))
 
 
-class StandbySwitchTests(FakeSpaTests):
+class StopPumpsButtonTests(FakeSpaTests):
     async def asyncSetUp(self):
         await super().asyncSetUp()
+        # An idle spa: nothing needs pump 1 once the other pumps stop
+        self.fake.clock = lambda: 600
+        self.fake.set_temp = self.fake.current_temp
         await self.set_up_like_home_assistant()
-        self.switch = switch_platform.StandbyMode(self.spa, None)
+        self.button = button_platform.StopPumps(self.spa, None)
 
-    async def test_turn_on_twice_stays_on(self):
-        await self.switch.async_turn_on()
-        await self.wait_until(lambda: self.fake.standby_mode)
-        await self.wait_until(lambda: self.spa.status_chunk_array[3 + 22] & 0x01)
-        # Already on: a second "on" must not send a toggle that turns it off
-        await self.switch.async_turn_on()
-        await asyncio.sleep(0.3)
-        self.assertTrue(self.fake.standby_mode)
-        await self.switch.async_turn_off()
-        await self.wait_until(lambda: not self.fake.standby_mode)
+    async def test_press_stops_every_pump(self):
+        self.fake.pumps[1], self.fake.pumps[3] = 2, 1
+        await self.wait_until(lambda: self.spa.get_pump(2) == "High" and self.spa.get_pump(1) == "Low")
+        await self.button.async_press()
+        await self.wait_until(lambda: self.fake.pumps == [0] * 6)
+        await self.wait_until(lambda: [self.spa.get_pump(n) for n in range(1, 7)] == ["Off"] * 6)
 
-    async def test_turn_off_when_off_does_nothing(self):
-        await self.switch.async_turn_off()
+    async def test_press_twice_keeps_them_off(self):
+        await self.button.async_press()
+        await self.button.async_press()
         await asyncio.sleep(0.3)
-        self.assertFalse(self.fake.standby_mode)
+        self.assertEqual(self.fake.pumps, [0] * 6)
 
 
 class BackgroundTaskTests(FakeSpaTests):

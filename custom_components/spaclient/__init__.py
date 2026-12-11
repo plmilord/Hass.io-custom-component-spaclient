@@ -16,6 +16,7 @@ from homeassistant.const import (
 )
 from homeassistant.exceptions import ConfigEntryNotReady
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import Entity
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -50,6 +51,7 @@ async def async_setup_entry(hass, config_entry):
             hass.async_create_background_task(spa.read_all_msg(), "spaclient reader"),
         ]
         await update_listener(hass, config_entry)
+        _remove_standby_switch(hass, spa)
         await hass.config_entries.async_forward_entry_setups(config_entry, SPACLIENT_COMPONENTS)
     except (OSError, TimeoutError) as err:
         await _async_close(data)
@@ -70,6 +72,14 @@ async def async_setup_entry(hass, config_entry):
     )
 
     return True
+
+
+def _remove_standby_switch(hass, spa):
+    """v3.7 replaced the Standby mode switch with the Stop pumps button."""
+    registry = er.async_get(hass)
+    unique_id = f"{spa.get_macaddr().replace(':', '')}#standby_mode"
+    if entity_id := registry.async_get_entity_id("switch", DOMAIN, unique_id):
+        registry.async_remove(entity_id)
 
 
 async def async_unload_entry(hass, config_entry) -> bool:

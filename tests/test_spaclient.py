@@ -293,7 +293,10 @@ def load_functions(path, names, namespace):
     import ast
 
     tree = ast.parse(path.read_text(), filename=str(path))
-    selected = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name in names]
+    selected = [
+        node for node in tree.body
+        if isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef)) and node.name in names
+    ]
     if {node.name for node in selected} != set(names):
         raise AssertionError("A lifecycle function under test was removed or renamed")
     exec(compile(ast.Module(body=selected, type_ignores=[]), str(path), "exec"), namespace)
@@ -362,8 +365,12 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
             ),
             bus=types.SimpleNamespace(async_listen_once=stop_listener),
         )
+        self.registry = types.SimpleNamespace(
+            async_get_entity_id=Mock(return_value=None), async_remove=Mock()
+        )
         namespace = {
             "asyncio": asyncio, "spaclient": lambda host: self.spa,
+            "er": types.SimpleNamespace(async_get=lambda hass: self.registry),
             "SPA": "spa", "DOMAIN": "spaclient", "CONF_HOST": "host",
             "CONF_SYNC_TIME": "sync_time", "SPACLIENT_COMPONENTS": ["climate"],
             "EVENT_HOMEASSISTANT_STOP": "homeassistant_stop",
@@ -374,7 +381,7 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
         source_dir = Path(spa_module.__file__).parent
         self.functions = load_functions(
             source_dir / "__init__.py",
-            {"async_setup_entry", "async_unload_entry", "_async_close", "update_listener"},
+            {"async_setup_entry", "async_unload_entry", "_async_close", "update_listener", "_remove_standby_switch"},
             namespace,
         )
         load_functions(source_dir / "config_flow.py", {"validate_input"}, namespace)
@@ -393,6 +400,17 @@ class LifecycleTests(unittest.IsolatedAsyncioTestCase):
     def assert_tasks_stopped(self):
         self.assertTrue(all(task.done() for task in self.created_tasks))
         self.assertTrue(all(task.cancelled() for task in self.created_tasks))
+
+    async def test_setup_removes_the_old_standby_switch(self):
+        self.spa.id_macaddr = "00:15:27:aa:bb:cc"
+        self.registry.async_get_entity_id.return_value = "switch.spa_client_standby_mode"
+        self.assertTrue(await self.setup())
+        self.registry.async_get_entity_id.assert_called_once_with("switch", "spaclient", "001527aabbcc#standby_mode")
+        self.registry.async_remove.assert_called_once_with("switch.spa_client_standby_mode")
+
+    async def test_setup_without_old_standby_switch_removes_nothing(self):
+        self.assertTrue(await self.setup())
+        self.registry.async_remove.assert_not_called()
 
     async def test_failed_connection_cleans_up_entry(self):
         self.spa.validate_connection.return_value = False
