@@ -9,6 +9,11 @@ from homeassistant.const import ATTR_TEMPERATURE, PRECISION_HALVES, PRECISION_WH
 
 SUPPORT_HVAC = [HVACMode.HEAT, HVACMode.OFF]
 
+# The HVAC mode is the spa's heat mode, as in the Balboa integration of Home Assistant.
+# Ready in Rest is shown as Auto: the spa enters it by itself (pump 1 started in Rest).
+HEAT_MODE_TO_HVAC_MODE = {"Ready": HVACMode.HEAT, "Rest": HVACMode.OFF, "Ready in Rest": HVACMode.AUTO}
+HVAC_MODE_TO_HEAT_MODE = {HVACMode.HEAT: "Ready", HVACMode.OFF: "Rest"}
+
 # Home Assistant 2026.11 renamed the climate temperature properties to native_*
 NATIVE_TEMPERATURE_API = hasattr(ClimateEntity, "native_temperature_unit")
 
@@ -53,10 +58,8 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
 
     @property
     def hvac_mode(self):
-        """Return current HVAC mode."""
-        if self._spaclient.get_heating():
-            return HVACMode.HEAT
-        return HVACMode.OFF
+        """Return the spa's heat mode: Ready = Heat, Rest = Off, Ready in Rest = Auto."""
+        return HEAT_MODE_TO_HVAC_MODE.get(self._spaclient.get_heat_mode())
 
     @property
     def hvac_modes(self):
@@ -105,10 +108,9 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
         await self._spaclient.set_temperature(math.floor(temperature + 0.5))
 
     async def async_set_hvac_mode(self, hvac_mode):
-        """Set new target HVAC mode."""
-        if self._spaclient.get_heating():
-            return HVACMode.HEAT
-        return HVACMode.OFF
+        """Heat = Ready, Off = Rest (the spa then only heats during filter cycles)."""
+        if heat_mode := HVAC_MODE_TO_HEAT_MODE.get(hvac_mode):
+            self._spaclient.set_heat_mode(heat_mode)
 
     def _limit(self, fahrenheit):
         """Range limits are always reported by the spa in °F."""
@@ -166,6 +168,8 @@ class SpaThermostat(SpaClientDevice, ClimateEntity):
         # 0 = Off, 1 = Heating, 2 = Heat waiting (not heating yet)
         if self._spaclient.get_heating() == 1:
             return HVACAction.HEATING
+        if self._spaclient.get_heat_mode() == "Rest":
+            return HVACAction.OFF
         return HVACAction.IDLE
 
     @property

@@ -70,8 +70,8 @@ def load_climate_platform(native_api):
     climate = types.ModuleType("homeassistant.components.climate")
     climate.ClimateEntity = type("ClimateEntity", (), {"native_temperature_unit": None} if native_api else {})
     climate.ClimateEntityFeature = types.SimpleNamespace(TARGET_TEMPERATURE=1)
-    climate.HVACAction = types.SimpleNamespace(HEATING="heating", IDLE="idle")
-    climate.HVACMode = types.SimpleNamespace(HEAT="heat", OFF="off")
+    climate.HVACAction = types.SimpleNamespace(HEATING="heating", IDLE="idle", OFF="off")
+    climate.HVACMode = types.SimpleNamespace(AUTO="auto", HEAT="heat", OFF="off")
     name = "spa_climate_package" + ("" if native_api else "_legacy")
     return load_platform("climate", name, {"homeassistant.components.climate": climate})
 
@@ -569,6 +569,38 @@ class ThermostatTests(FakeSpaTests):
         await self.set_up_like_home_assistant()
         self.thermostat = climate_platform.SpaThermostat(self.spa, None)
         self.thermostat.hass = home_assistant("C")
+
+    async def test_hvac_mode_is_the_heat_mode(self):
+        for heat_mode, hvac_mode in ((0, "heat"), (1, "off"), (2, "auto")):
+            self.fake.heat_mode = heat_mode
+            await self.wait_until(lambda: self.thermostat.hvac_mode == hvac_mode)
+
+    async def test_set_hvac_mode_off_and_heat(self):
+        await self.thermostat.async_set_hvac_mode("off")
+        await self.wait_until(lambda: self.fake.heat_mode == 1)
+        await self.wait_until(lambda: self.thermostat.hvac_mode == "off")
+        await self.thermostat.async_set_hvac_mode("heat")
+        await self.wait_until(lambda: self.fake.heat_mode == 0)
+        await self.wait_until(lambda: self.thermostat.hvac_mode == "heat")
+
+    async def test_set_hvac_mode_from_ready_in_rest(self):
+        self.fake.heat_mode = 2
+        await self.wait_until(lambda: self.thermostat.hvac_mode == "auto")
+        await self.thermostat.async_set_hvac_mode("heat")  # two toggles: Rest, then Ready
+        await self.wait_until(lambda: self.fake.heat_mode == 0)
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.fake.heat_mode, 0)
+
+    async def test_set_hvac_mode_auto_is_ignored(self):
+        await self.thermostat.async_set_hvac_mode("auto")
+        await asyncio.sleep(0.3)
+        self.assertEqual(self.fake.heat_mode, 0)
+
+    async def test_rest_without_heating_is_off(self):
+        self.fake.set_temp = self.fake.current_temp
+        self.fake.clock = lambda: 600  # outside the filter cycles: Rest does not heat
+        self.fake.heat_mode = 1
+        await self.wait_until(lambda: self.thermostat.hvac_action == "off")
 
     async def test_heat_waiting_is_idle(self):
         self.fake.set_temp = self.fake.current_temp
